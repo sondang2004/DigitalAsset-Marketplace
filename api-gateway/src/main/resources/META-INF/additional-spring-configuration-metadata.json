@@ -1,0 +1,28 @@
+{
+  "properties": [
+    {
+      "name": "spring.cloud.gateway.routes",
+      "type": "java.lang.String",
+      "description": "Description for spring.cloud.gateway.routes."
+    },
+    {
+      "name": "spring.cloud.gateway.routes[0].id",
+      "type": "java.lang.String",
+      "description": "Description for spring.cloud.gateway.routes[0].id."
+    },
+    {
+      "name": "spring.cloud.gateway.routes[0].uri",
+      "type": "java.lang.String",
+      "description": "Description for spring.cloud.gateway.routes[0].uri."
+    },
+    {
+      "name": "spring.cloud.gateway.routes[0].predicates",
+      "type": "java.lang.String",
+      "description": "Description for spring.cloud.gateway.routes[0].predicates."
+    },
+    {
+      "name": "spring.cloud.gateway.routes[0].filters",
+      "type": "java.lang.String",
+      "description": "Description for spring.cloud.gateway.routes[0].filters."
+    }
+  ] }

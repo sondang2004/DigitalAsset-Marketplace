@@ -30,7 +30,7 @@ services:
       - digital-asset-network
     command: redis-server --requirepass redis123
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "redis123", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -39,8 +39,8 @@ services:
     image: minio/minio:latest
     container_name: digital-asset-minio
     ports:
-      - "9000:9000"  
-      - "9001:9001"  
+      - "9000:9000"
+      - "9001:9001"
     environment:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin123
@@ -50,10 +50,36 @@ services:
     networks:
       - digital-asset-network
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      test: ["CMD-SHELL", "curl -f http://127.0.0.1:9000/minio/health/live || exit 1"]
       interval: 30s
       timeout: 20s
       retries: 3
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:22.0.1
+    container_name: digital-asset-keycloak
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak_db
+      KC_DB_USERNAME: admin
+      KC_DB_PASSWORD: admin123
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin123
+      KC_FEATURES: scripts,authorization,client-policies,token-exchange
+    ports:
+      - "8081:8080"
+    depends_on:
+      - postgres
+    networks:
+      - digital-asset-network
+    command: start-dev --import-realm
+    volumes:
+      - ./keycloak/realm-config:/opt/keycloak/data/import
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -f http://127.0.0.1:9000/health/ready || exit 1" ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
 
 networks:
   digital-asset-network:

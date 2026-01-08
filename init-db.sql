@@ -17,3 +17,5 @@ GRANT ALL PRIVILEGES ON DATABASE product_db TO product_user;
 GRANT ALL PRIVILEGES ON DATABASE cart_db TO cart_user;
 GRANT ALL PRIVILEGES ON DATABASE payment_db TO payment_user;
 GRANT ALL PRIVILEGES ON DATABASE download_db TO download_user;
+
+CREATE DATABASE keycloak_db;
