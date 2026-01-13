@@ -56,7 +56,7 @@ services:
       retries: 3
 
   keycloak:
-    image: quay.io/keycloak/keycloak:22.0.1
+    image: quay.io/keycloak/keycloak:26.4.0
     container_name: digital-asset-keycloak
     environment:
       KC_DB: postgres

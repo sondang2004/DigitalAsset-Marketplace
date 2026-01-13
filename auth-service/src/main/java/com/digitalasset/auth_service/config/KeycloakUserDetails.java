@@ -1,18 +1,21 @@
 package com.digitalasset.auth_service.config;
 
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.Collection;
 import java.util.UUID;
-
 public class KeycloakUserDetails implements UserDetails {
-    private UUID userId;
-    private String username;
-    private String email;
-    private String firstName;
-    private String lastName;
-    private Collection<? extends GrantedAuthority> authorities;
+
+    private final UUID userId;
+    private final String username;
+    private final String email;
+    private final String firstName;
+    private final String lastName;
+    private final Collection<? extends GrantedAuthority> authorities;
 
     public KeycloakUserDetails(
             UUID userId,
@@ -21,6 +24,7 @@ public class KeycloakUserDetails implements UserDetails {
             String firstName,
             String lastName,
             Collection<? extends GrantedAuthority> authorities) {
+
         this.userId = userId;
         this.username = username;
         this.email = email;
@@ -35,28 +39,26 @@ public class KeycloakUserDetails implements UserDetails {
     }
 
     @Override
-    public String getPassword() {
-        return null;
-    }
+    public String getPassword() { return null; }
 
     @Override
-    public String getUsername() {
-        return username;
-    }
+    public String getUsername() { return username; }
 
-    public UUID getUserId() {
-        return userId;
-    }
+    @Override
+    public boolean isAccountNonExpired() { return true; }
 
-    public String getEmail() {
-        return email;
-    }
+    @Override
+    public boolean isAccountNonLocked() { return true; }
 
-    public String getFirstName() {
-        return firstName;
-    }
+    @Override
+    public boolean isCredentialsNonExpired() { return true; }
 
-    public String getLastName() {
-        return lastName;
-    }
+    @Override
+    public boolean isEnabled() { return true; }
+
+    // ===== Custom getters =====
+    public UUID getUserId() { return userId; }
+    public String getEmail() { return email; }
+    public String getFirstName() { return firstName; }
+    public String getLastName() { return lastName; }
 }
