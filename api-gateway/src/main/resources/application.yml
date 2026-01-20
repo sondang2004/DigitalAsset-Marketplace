@@ -7,12 +7,51 @@ spring:
 
   cloud:
     gateway:
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials
+
       routes:
-        - id: auth-service
+        # ================= PUBLIC ROUTES =================
+
+        # Keycloak OAuth2 / OIDC endpoints
+        - id: keycloak-oauth
+          uri: http://keycloak:8080
+          predicates:
+            - Path=/realms/digital-asset/protocol/openid-connect/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                key-resolver: "#{@ipKeyResolver}"
+
+        # Auth Service - PUBLIC endpoints
+        - id: auth-service-public
           uri: lb://auth-service
           predicates:
-            - Path=/auth/api/auth/register, /auth/api/users/health, 
-              /auth/api/users/check-email/**, /auth/api/users/check-username/**
+            - Path=/auth/api/auth/register,
+              /auth/api/users/health,
+              /auth/api/users/check-email/**,
+              /auth/api/users/check-username/**
+          filters:
+            - StripPrefix=1
+            - name: CircuitBreaker
+              args:
+                name: authService
+                fallbackUri: forward:/fallback/auth
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 10
+                redis-rate-limiter.burstCapacity: 20
+                key-resolver: "#{@ipKeyResolver}"
+
+        # ================= AUTHENTICATED ROUTES =================
+
+        # Auth Service - PROTECTED endpoints
+        - id: auth-service-protected
+          uri: lb://auth-service
+          predicates:
+            - Path=/auth/api/**
           filters:
             - StripPrefix=1
             - name: CircuitBreaker
@@ -21,4 +60,154 @@ spring:
                 fallbackUri: forward:/fallback/auth
             - name: AuthenticationFilter
 
+        # Product Service
+        - id: product-service
+          uri: lb://product-service
+          predicates:
+            - Path=/api/products/**
+          filters:
+            - StripPrefix=1
+            - name: CircuitBreaker
+              args:
+                name: productService
+                fallbackUri: forward:/fallback/product
+            - name: AuthenticationFilter
 
+        # Cart Service
+        - id: cart-service
+          uri: lb://cart-service
+          predicates:
+            - Path=/api/cart/**
+          filters:
+            - StripPrefix=1
+            - name: CircuitBreaker
+              args:
+                name: cartService
+                fallbackUri: forward:/fallback/cart
+            - name: AuthenticationFilter
+
+        # Payment Service
+        - id: payment-service
+          uri: lb://payment-service
+          predicates:
+            - Path=/api/payments/**
+          filters:
+            - StripPrefix=1
+            - name: CircuitBreaker
+              args:
+                name: paymentService
+                fallbackUri: forward:/fallback/payment
+            - name: AuthenticationFilter
+
+        # Download Service
+        - id: download-service
+          uri: lb://download-service
+          predicates:
+            - Path=/api/downloads/**
+          filters:
+            - StripPrefix=1
+            - name: CircuitBreaker
+              args:
+                name: downloadService
+                fallbackUri: forward:/fallback/download
+            - name: AuthenticationFilter
+
+        # Admin Routes (Require ADMIN role)
+        - id: admin-routes
+          uri: lb://auth-service
+          predicates:
+            - Path=/api/admin/**
+          filters:
+            - StripPrefix=1
+            - name: CircuitBreaker
+              args:
+                name: authService
+                fallbackUri: forward:/fallback/auth
+            - name: AuthenticationFilter
+            - name: AuthorizationFilter
+              args:
+                requiredRoles: ADMIN
+
+    # ================= CIRCUIT BREAKER =================
+    circuitbreaker:
+      resilience4j:
+        enabled: true
+        instances:
+          authService:
+            slidingWindowSize: 10
+            failureRateThreshold: 50
+            waitDurationInOpenState: 10s
+            permittedNumberOfCallsInHalfOpenState: 3
+          productService:
+            slidingWindowSize: 10
+            failureRateThreshold: 50
+            waitDurationInOpenState: 10s
+          cartService:
+            slidingWindowSize: 10
+            failureRateThreshold: 50
+          paymentService:
+            slidingWindowSize: 10
+            failureRateThreshold: 50
+          downloadService:
+            slidingWindowSize: 10
+            failureRateThreshold: 50
+
+  # ================= REDIS (Rate limit) =================
+  data:
+    redis:
+      host: redis
+      port: 6379
+      password: ${REDIS_PASSWORD:redis123}
+      timeout: 2000ms
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+
+  # ================= SECURITY (JWT) =================
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://keycloak:8080/realms/digital-asset
+          jwk-set-uri: http://keycloak:8080/realms/digital-asset/protocol/openid-connect/certs
+
+  # ================= CORS =================
+  cors:
+    allowed-origins: "*"
+    allowed-methods: "*"
+    allowed-headers: "*"
+    allow-credentials: true
+
+# ================= ACTUATOR =================
+management:
+  endpoints:
+    web:
+      base-path: /actuator
+      exposure:
+        include: health,info,gateway,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+      show-components: always
+    gateway:
+      enabled: true
+
+# ================= LOGGING =================
+logging:
+  level:
+    org.springframework.cloud.gateway: INFO
+    org.springframework.security: WARN
+    com.digitalasset.gateway: INFO
+    reactor.netty: INFO
+
+# ================= CUSTOM GATEWAY CONFIG =================
+gateway:
+  rate-limit:
+    enabled: true
+    default-policy:
+      limit: 10
+      quota: 1000
+      refresh-interval: 60
+      type: ORIGIN

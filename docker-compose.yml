@@ -61,25 +61,57 @@ services:
     environment:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak_db
-      KC_DB_USERNAME: admin
-      KC_DB_PASSWORD: admin123
+      KC_DB_USERNAME: keycloak_user
+      KC_DB_PASSWORD: keycloak123
       KEYCLOAK_ADMIN: admin
-      KEYCLOAK_ADMIN_PASSWORD: admin123
+      KEYCLOAK_ADMIN_PASSWORD: keycloak123
       KC_FEATURES: scripts,authorization,client-policies,token-exchange
     ports:
       - "8081:8080"
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     networks:
       - digital-asset-network
     command: start-dev --import-realm
     volumes:
       - ./keycloak/realm-config:/opt/keycloak/data/import
     healthcheck:
-      test: [ "CMD-SHELL", "curl -f http://127.0.0.1:9000/health/ready || exit 1" ]
+      test: [ "CMD-SHELL", "curl -f http://127.0.0.1:8080/health/ready || exit 1" ]
       interval: 30s
       timeout: 10s
-      retries: 5
+      retries: 10
+      start_period: 60s
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    container_name: digital-asset-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/digital-asset
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/digital-asset/protocol/openid-connect/certs
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: redis123
+    depends_on:
+#      keycloak:
+#        condition: service_healthy
+      redis:
+        condition: service_healthy
+#      auth-service:
+#        condition: service_healthy
+    networks:
+      - digital-asset-network
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8080/actuator/health" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
 
 networks:
   digital-asset-network:
