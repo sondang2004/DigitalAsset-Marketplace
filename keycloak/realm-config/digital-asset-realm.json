@@ -35,14 +35,14 @@
       "secret": "api-gateway-secret",
       "protocol": "openid-connect",
 
-      "standardFlowEnabled": true,
+      "standardFlowEnabled": false,
       "implicitFlowEnabled": false,
-      "directAccessGrantsEnabled": true,
-      "serviceAccountsEnabled": true,
-      "authorizationServicesEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
 
       "webOrigins": ["*"]
     },
+
     {
       "clientId": "frontend-app",
       "enabled": true,
@@ -55,6 +55,21 @@
       "standardFlowEnabled": true,
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": true
+    },
+
+    {
+      "clientId": "auth-service",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "auth-service-secret",
+      "protocol": "openid-connect",
+
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+
+      "webOrigins": []
     }
   ],
 
@@ -68,7 +83,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "Admin123!",
+          "value": "keycloak123",
           "temporary": false
         }
       ],
