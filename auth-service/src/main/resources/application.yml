@@ -36,8 +36,6 @@ spring:
 
   flyway:
     enabled: false
-    locations: classpath:db/migration
-    baseline-on-migrate: true
 
 keycloak:
   server-url: http://localhost:8081
