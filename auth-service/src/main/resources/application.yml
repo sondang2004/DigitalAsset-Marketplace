@@ -15,3 +15,15 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: http://localhost:8081/realms/digital-asset
+swagger:
+  host-url: http://localhost:8090
+
+server:
+  port: 8090
+  host-url: http://localhost:8090
+
+keycloak:
+  server-url: http://localhost:8081
+  realm: master
+  client-id: admin-cli
+  client-secret: YOUR_CLIENT_SECRET

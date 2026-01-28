@@ -25,12 +25,30 @@ public class SecurityConfig {
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
+//                .authorizeHttpRequests(auth -> auth
+//                        .requestMatchers("/auth/internal/**").permitAll() // service-to-service
+//                        .requestMatchers("/auth/me").authenticated()
+//                        .requestMatchers("/auth/users/**").hasRole("ADMIN")
+//                        .anyRequest().authenticated()
+//                )
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/auth/internal/**").permitAll() // service-to-service
+                        // ✅ Swagger
+                        .requestMatchers(
+                                "/",
+                                "/swagger-ui/**",
+                                "/v3/api-docs/**"
+                        ).permitAll()
+
+                        // ✅ internal
+                        .requestMatchers("/auth/internal/**").permitAll()
+
+                        // 🔐 protected
                         .requestMatchers("/auth/me").authenticated()
                         .requestMatchers("/auth/users/**").hasRole("ADMIN")
+
                         .anyRequest().authenticated()
                 )
+
                 .oauth2ResourceServer(oauth ->
                         oauth.jwt(jwt ->
                                 jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())
