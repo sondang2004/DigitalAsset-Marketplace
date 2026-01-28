@@ -4,12 +4,11 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.springframework.data.annotation.CreatedBy;
+import org.springframework.data.annotation.LastModifiedBy;
 
 import java.time.LocalDateTime;
 import java.util.HashSet;
@@ -26,6 +25,7 @@ import java.util.Set;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@ToString(exclude = {"passwordHash", "createdBy", "updatedBy"})
 public class User {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -54,9 +54,19 @@ public class User {
     @Column(name = "avatar_url")
     private String avatarUrl;
 
-    @ElementCollection(fetch = FetchType.EAGER)
-    @CollectionTable(name = "user_roles", joinColumns = @JoinColumn(name = "user_id"))
+    @Column(name = "password_hash")
+    private String passwordHash;
 
+    @Column(name = "failed_login_attempts")
+    @Builder.Default
+    private Integer failedLoginAttempts = 0;
+
+    @Column(name = "account_locked_until")
+    private LocalDateTime accountLockedUntil;
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "user_roles",
+            joinColumns = @JoinColumn(name = "user_id"))
     @Column(name = "role")
     @Builder.Default
     private Set<String> roles = new HashSet<>();
@@ -64,7 +74,7 @@ public class User {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     @Builder.Default
-    private UserStatus status = UserStatus.ACTIVE;
+    private UserStatus status = UserStatus.PENDING_VERIFICATION;
 
     @Column(name = "email_verified")
     @Builder.Default
@@ -72,6 +82,18 @@ public class User {
 
     @Column(name = "last_login_at")
     private LocalDateTime lastLoginAt;
+
+    @Column(name = "last_password_change_at")
+    private LocalDateTime lastPasswordChangeAt;
+
+    // Audit fields
+    @CreatedBy
+    @Column(name = "created_by", updatable = false)
+    private String createdBy;
+
+    @LastModifiedBy
+    @Column(name = "updated_by")
+    private String updatedBy;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
@@ -81,10 +103,7 @@ public class User {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
-    public enum UserStatus {
-        ACTIVE, INACTIVE, SUSPENDED, DELETED
-    }
-
+    // Helper methods
     public void addRole(String role) {
         this.roles.add(role);
     }
@@ -95,5 +114,30 @@ public class User {
 
     public boolean hasRole(String role) {
         return this.roles.contains(role);
+    }
+
+    public void incrementFailedLoginAttempts() {
+        this.failedLoginAttempts++;
+        if (this.failedLoginAttempts >= 5) {
+            this.accountLockedUntil = LocalDateTime.now().plusMinutes(15);
+        }
+    }
+
+    public void resetFailedLoginAttempts() {
+        this.failedLoginAttempts = 0;
+        this.accountLockedUntil = null;
+    }
+
+    public boolean isAccountLocked() {
+        return accountLockedUntil != null
+                && accountLockedUntil.isAfter(LocalDateTime.now());
+    }
+
+    public enum UserStatus {
+        PENDING_VERIFICATION,
+        ACTIVE,
+        INACTIVE,
+        SUSPENDED,
+        DELETED
     }
 }

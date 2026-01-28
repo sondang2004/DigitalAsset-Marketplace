@@ -30,6 +30,12 @@ spring:
         order_updates: true
     show-sql: false
 
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${keycloak.server-url}/realms/${keycloak.realm}
+
   sql:
     init:
       platform: postgresql
@@ -39,11 +45,43 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: true
 
+springdoc:
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    config-url: /auth/v3/api-docs
+    enabled: true
+    operations-sorter: method
+    tags-sorter: alpha
+    try-it-out-enabled: true
+    filter: true
+    display-request-duration: true
+    default-model-expand-depth: 3
+    default-model-rendering: example
+  show-actuator: true
+  default-produces-media-type: application/json
+  default-consumes-media-type: application/json
+  packages-to-scan: com.digitalasset.auth_service.controller
+  paths-to-match: /api/**
+
+# Swagger Custom Properties
+swagger:
+  enabled: true
+  title: "Auth Service API"
+  description: "Authentication Service with Keycloak Integration"
+  version: "1.0.0"
+  contact:
+    name: "Digital Asset Team"
+    email: "team@digitalasset.com"
+    url: "https://github.com/digital-asset"
+
 keycloak:
   server-url: http://localhost:8081
   realm: digital-asset
   client-id: auth-service
-  client-secret: auth-service-secret
+  client-secret: "auth-service-secret"
 
 app:
   default-role: BUYER
