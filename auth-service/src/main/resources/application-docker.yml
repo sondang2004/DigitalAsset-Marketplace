@@ -19,6 +19,12 @@ spring:
         format_sql: true
     show-sql: false
 
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8081/realms/digital-asset
+
 # Keycloak Configuration for Docker environment
 keycloak:
   server-url: ${KEYCLOAK_SERVER_URL:http://keycloak:8080}

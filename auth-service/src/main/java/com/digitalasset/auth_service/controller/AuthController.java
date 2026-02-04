@@ -18,6 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -181,7 +182,8 @@ public class AuthController {
     })
     @SecurityRequirement(name = "Bearer Authentication")
     @GetMapping("/me")
-    public ResponseEntity<?> getCurrentUser(@AuthenticationPrincipal Jwt jwt) {
+    public ResponseEntity<?> getCurrentUser(Authentication authentication) {
+        Jwt jwt = (Jwt) authentication.getPrincipal();
         String email = jwt.getClaimAsString("email");
 
         User user = userService.getUserByEmail(email)

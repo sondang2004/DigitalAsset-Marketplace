@@ -30,12 +30,6 @@ spring:
         order_updates: true
     show-sql: false
 
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          issuer-uri: ${keycloak.server-url}/realms/${keycloak.realm}
-
   sql:
     init:
       platform: postgresql
@@ -85,8 +79,6 @@ keycloak:
 
 app:
   default-role: BUYER
-  jwt:
-    issuer: ${keycloak.server-url}/realms/${keycloak.realm}
 
 logging:
   level:
