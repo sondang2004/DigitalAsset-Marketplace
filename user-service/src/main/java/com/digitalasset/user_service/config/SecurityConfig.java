@@ -17,7 +17,7 @@ import org.springframework.security.web.SecurityFilterChain;
 public class SecurityConfig {
 
     private static final String[] PUBLIC_ENDPOINTS = {
-            "/api/v1/profiles",
+            "/api/v1/users",
 
             // Swagger
             "/v3/api-docs/**",

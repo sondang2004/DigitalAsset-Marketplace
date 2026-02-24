@@ -1,15 +1,12 @@
-package com.digitalasset.user_service.entity;
+package com.digitalasset.user_service.identity.entity;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.*;
 
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "user_profile")
+@Table(name = "users")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -27,14 +24,19 @@ public class User {
     private String username;
 
     private String firstName;
-
     private String lastName;
-
     private String avatar;
-
     private LocalDate birthDate;
-
     private String phoneNumber;
-
     private String bio;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    @Builder.Default
+    private UserStatus status = UserStatus.ACTIVE;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    @Builder.Default
+    private UserRole role = UserRole.BUYER;
 }

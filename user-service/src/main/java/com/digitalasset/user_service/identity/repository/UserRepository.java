@@ -1,10 +1,9 @@
-package com.digitalasset.user_service.repository;
+package com.digitalasset.user_service.identity.repository;
 
-import com.digitalasset.user_service.entity.User;
+import com.digitalasset.user_service.identity.entity.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
 import java.util.Optional;
 
 @Repository
