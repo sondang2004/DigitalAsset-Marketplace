@@ -1,7 +1,5 @@
 package com.digitalasset.user_service.service;
 
-<<<<<<< Updated upstream
-=======
 import com.digitalasset.user_service.service.AuditService;
 import com.digitalasset.user_service.dto.request.CreateUserRequest;
 import com.digitalasset.user_service.dto.request.UpdateUserRequest;
@@ -12,7 +10,6 @@ import com.digitalasset.user_service.entity.User;
 import com.digitalasset.user_service.entity.UserRole;
 import com.digitalasset.user_service.entity.UserStatus;
 import com.digitalasset.user_service.repository.UserRepository;
->>>>>>> Stashed changes
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 import lombok.RequiredArgsConstructor;
@@ -142,6 +139,21 @@ public class UserService {
                 .bio(user.getBio())
                 .birthDate(user.getBirthDate())
                 .build();
+    }
+
+    public User getUserById(String id) {
+        return UserRepository.findById(id)
+                .orElseThrow(() -> new AppException(ErrorCode.PROFILE_NOT_FOUND));
+    }
+
+    @Transactional
+    public void requestSellerStatus(String userId) {
+        User user = getUserById(userId);
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new RuntimeException("User must be active to request seller status");
+        }
+        user.setStatus(UserStatus.PENDING_SELLER);
+        UserRepository.save(user);
     }
 
     @PreAuthorize("hasAuthority('ADMIN')")
