@@ -1,5 +1,18 @@
 package com.digitalasset.user_service.service;
 
+<<<<<<< Updated upstream
+=======
+import com.digitalasset.user_service.service.AuditService;
+import com.digitalasset.user_service.dto.request.CreateUserRequest;
+import com.digitalasset.user_service.dto.request.UpdateUserRequest;
+import com.digitalasset.user_service.dto.response.UpdateUserResponse;
+import com.digitalasset.user_service.exception.AppException;
+import com.digitalasset.user_service.exception.ErrorCode;
+import com.digitalasset.user_service.entity.User;
+import com.digitalasset.user_service.entity.UserRole;
+import com.digitalasset.user_service.entity.UserStatus;
+import com.digitalasset.user_service.repository.UserRepository;
+>>>>>>> Stashed changes
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 import lombok.RequiredArgsConstructor;
