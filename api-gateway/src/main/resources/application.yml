@@ -60,6 +60,12 @@ spring:
                 fallbackUri: forward:/fallback/auth
             - name: AuthenticationFilter
 
+        - id: auth-service-swagger
+          uri: lb://auth-service
+          predicates:
+            - Path=/auth/swagger-ui/**,/auth/v3/api-docs/**
+          filters:
+            - StripPrefix=1
         # Product Service
         - id: product-service
           uri: lb://product-service
