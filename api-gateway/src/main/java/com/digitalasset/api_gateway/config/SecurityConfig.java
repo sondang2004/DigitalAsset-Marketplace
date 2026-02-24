@@ -25,6 +25,9 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeExchange((authorize) -> authorize
                         .pathMatchers(
+                                "/auth/swagger-ui/**",
+                                "/auth/v3/api-docs/**",
+
                                 "/actuator/**",
                                 "/realms/digital-asset/protocol/openid-connect/**",
 

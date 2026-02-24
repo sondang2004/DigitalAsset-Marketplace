@@ -1,13 +1,15 @@
 version: '3.8'
 
 services:
+
   postgres:
     image: postgres:15-alpine
     container_name: digital-asset-postgres
+    restart: unless-stopped
     environment:
       POSTGRES_USER: admin
       POSTGRES_PASSWORD: admin123
-      POSTGRES_DB: digital_asset
+      POSTGRES_DB: postgres
     ports:
       - "5433:5432"
     volumes:
@@ -24,11 +26,12 @@ services:
   redis:
     image: redis:7-alpine
     container_name: digital-asset-redis
+    restart: unless-stopped
+    command: redis-server --requirepass redis123
     ports:
       - "6379:6379"
     networks:
       - digital-asset-network
-    command: redis-server --requirepass redis123
     healthcheck:
       test: ["CMD", "redis-cli", "-a", "redis123", "ping"]
       interval: 10s
@@ -38,15 +41,16 @@ services:
   minio:
     image: minio/minio:latest
     container_name: digital-asset-minio
-    ports:
-      - "9000:9000"
-      - "9001:9001"
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin123
+    ports:
+      - "9000:9000"
+      - "9001:9001"
     volumes:
       - minio_data:/data
-    command: server /data --console-address ":9001"
     networks:
       - digital-asset-network
     healthcheck:
@@ -58,36 +62,65 @@ services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.4.0
     container_name: digital-asset-keycloak
+    restart: unless-stopped
+    command: start-dev --import-realm
     environment:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak_db
       KC_DB_USERNAME: keycloak_user
       KC_DB_PASSWORD: keycloak123
-      KEYCLOAK_ADMIN: admin
-      KEYCLOAK_ADMIN_PASSWORD: keycloak123
-      KC_FEATURES: scripts,authorization,client-policies,token-exchange
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: keycloak123
+      KC_HEALTH_ENABLED: "true"
+      KC_METRICS_ENABLED: "true"
     ports:
       - "8081:8080"
     depends_on:
       postgres:
         condition: service_healthy
-    networks:
-      - digital-asset-network
-    command: start-dev --import-realm
     volumes:
       - ./keycloak/realm-config:/opt/keycloak/data/import
+    networks:
+      - digital-asset-network
+
+  user-service:
+    build:
+      context: .
+      dockerfile: user-service/Dockerfile
+    container_name: digital-asset-user
+    restart: unless-stopped
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: user_db
+      DB_USER: auth_user
+      DB_PASSWORD: auth123
+      KEYCLOAK_SERVER_URL: http://keycloak:8080
+      KEYCLOAK_REALM: digital-asset
+      KEYCLOAK_CLIENT_ID: user-service
+      KEYCLOAK_CLIENT_SECRET: user-service-secret
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    networks:
+      - digital-asset-network
     healthcheck:
-      test: [ "CMD-SHELL", "curl -f http://127.0.0.1:8080/health/ready || exit 1" ]
+      test: ["CMD-SHELL", "curl -f http://localhost:8082/actuator/health || exit 1"]
       interval: 30s
       timeout: 10s
-      retries: 10
-      start_period: 60s
+      retries: 3
 
   api-gateway:
     build:
       context: .
       dockerfile: api-gateway/Dockerfile
     container_name: digital-asset-gateway
+    restart: unless-stopped
     ports:
       - "8080:8080"
     environment:
@@ -98,20 +131,17 @@ services:
       REDIS_PORT: 6379
       REDIS_PASSWORD: redis123
     depends_on:
-#      keycloak:
-#        condition: service_healthy
       redis:
         condition: service_healthy
-#      auth-service:
-#        condition: service_healthy
+      user-service:
+        condition: service_started
     networks:
       - digital-asset-network
     healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:8080/actuator/health" ]
+      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
       interval: 30s
       timeout: 10s
       retries: 3
-    restart: unless-stopped
 
 networks:
   digital-asset-network:

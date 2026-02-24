@@ -1,60 +1,73 @@
--- =========================
--- DATABASES
--- =========================
-CREATE DATABASE auth_db;
-CREATE DATABASE product_db;
-CREATE DATABASE cart_db;
-CREATE DATABASE payment_db;
-CREATE DATABASE download_db;
-CREATE DATABASE keycloak_db;
+-- ============================================
+-- INITIAL DATABASE SETUP FOR DIGITAL ASSET SYSTEM
+-- ============================================
 
--- =========================
--- USERS
--- =========================
-CREATE USER auth_user WITH PASSWORD 'auth123';
-CREATE USER product_user WITH PASSWORD 'product123';
-CREATE USER cart_user WITH PASSWORD 'cart123';
-CREATE USER payment_user WITH PASSWORD 'payment123';
-CREATE USER download_user WITH PASSWORD 'download123';
-CREATE USER keycloak_user WITH PASSWORD 'keycloak123';
+-- ========= USER SERVICE =========
+DO $$
+BEGIN
+   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'auth_user') THEN
+      CREATE USER auth_user WITH PASSWORD 'auth123';
+END IF;
+END
+$$;
 
--- =========================
--- OWNERS
--- =========================
-ALTER DATABASE auth_db OWNER TO auth_user;
-ALTER DATABASE product_db OWNER TO product_user;
-ALTER DATABASE cart_db OWNER TO cart_user;
-ALTER DATABASE payment_db OWNER TO payment_user;
-ALTER DATABASE download_db OWNER TO download_user;
-ALTER DATABASE keycloak_db OWNER TO keycloak_user;
+CREATE DATABASE user_db OWNER auth_user
+    TEMPLATE template0
+    ENCODING 'UTF8'
+    LC_COLLATE 'C'
+    LC_CTYPE 'C';
 
--- =========================
--- PRIVILEGES
--- =========================
-GRANT ALL PRIVILEGES ON DATABASE auth_db TO auth_user;
-GRANT ALL PRIVILEGES ON DATABASE product_db TO product_user;
-GRANT ALL PRIVILEGES ON DATABASE cart_db TO cart_user;
-GRANT ALL PRIVILEGES ON DATABASE payment_db TO payment_user;
-GRANT ALL PRIVILEGES ON DATABASE download_db TO download_user;
-GRANT ALL PRIVILEGES ON DATABASE keycloak_db TO keycloak_user;
+-- ========= PRODUCT SERVICE =========
+DO $$
+BEGIN
+   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'product_user') THEN
+      CREATE USER product_user WITH PASSWORD 'product123';
+END IF;
+END
+$$;
 
--- =========================
--- FIX SCHEMA (CỰC KỲ QUAN TRỌNG)
--- =========================
-\connect auth_db
-ALTER SCHEMA public OWNER TO auth_user;
+CREATE DATABASE product_db OWNER product_user;
 
-\connect product_db
-ALTER SCHEMA public OWNER TO product_user;
+-- ========= CART SERVICE =========
+DO $$
+BEGIN
+   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'cart_user') THEN
+      CREATE USER cart_user WITH PASSWORD 'cart123';
+END IF;
+END
+$$;
 
-\connect cart_db
-ALTER SCHEMA public OWNER TO cart_user;
+CREATE DATABASE cart_db OWNER cart_user;
 
-\connect payment_db
-ALTER SCHEMA public OWNER TO payment_user;
+-- ========= PAYMENT SERVICE =========
+DO $$
+BEGIN
+   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'payment_user') THEN
+      CREATE USER payment_user WITH PASSWORD 'payment123';
+END IF;
+END
+$$;
 
-\connect download_db
-ALTER SCHEMA public OWNER TO download_user;
+CREATE DATABASE payment_db OWNER payment_user;
 
-\connect keycloak_db
-ALTER SCHEMA public OWNER TO keycloak_user;
+-- ========= DOWNLOAD SERVICE =========
+DO $$
+BEGIN
+   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'download_user') THEN
+      CREATE USER download_user WITH PASSWORD 'download123';
+END IF;
+END
+$$;
+
+CREATE DATABASE download_db OWNER download_user;
+
+-- ========= KEYCLOAK =========
+DO $$
+BEGIN
+   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'keycloak_user') THEN
+      CREATE USER keycloak_user WITH PASSWORD 'keycloak123';
+END IF;
+END
+$$;
+
+CREATE DATABASE keycloak_db OWNER keycloak_user;
