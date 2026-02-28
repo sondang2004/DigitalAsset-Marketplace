@@ -1,0 +1,34 @@
+package com.digitalasset.product_service.exception;
+
+import lombok.Getter;
+import org.springframework.http.HttpStatus;
+
+@Getter
+public enum ErrorCode {
+
+    INTERNAL_SERVER_ERROR(500, "Unknow Exception", HttpStatus.INTERNAL_SERVER_ERROR),
+    UNAUTHORIZED(401, "Unauthorized", HttpStatus.UNAUTHORIZED),
+    PROFILE_NOT_FOUND(404, "Profile not found", HttpStatus.NOT_FOUND),
+
+    EMAIL_EXISTED(400, "Email existed, please choose another one", HttpStatus.BAD_REQUEST),
+    USER_EXISTED(400, "Username existed, please choose another one", HttpStatus.BAD_REQUEST),
+    USERNAME_IS_MISSING(400, "Please enter username", HttpStatus.BAD_REQUEST),
+    USER_NOT_EXISTED(404, "User not existed", HttpStatus.NOT_FOUND),
+    
+    // Product Service Errors
+    PRODUCT_NOT_FOUND(404, "Product not found", HttpStatus.NOT_FOUND),
+    CATEGORY_NOT_FOUND(404, "Category not found", HttpStatus.NOT_FOUND),
+    UNAUTHORIZED_ACTION(403, "Access Denied: You do not own this product", HttpStatus.FORBIDDEN),
+    INVALID_PRODUCT_STATE(400, "Invalid product state for this action", HttpStatus.BAD_REQUEST),
+    ;
+    private final int code;
+    private final String message;
+    private final HttpStatus httpStatus;
+
+    ErrorCode(int code, String message, HttpStatus httpStatus) {
+        this.code = code;
+        this.message = message;
+        this.httpStatus = httpStatus;
+    }
+
+}

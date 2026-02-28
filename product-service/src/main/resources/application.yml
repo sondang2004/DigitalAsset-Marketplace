@@ -1,0 +1,113 @@
+server:
+  port: 8083
+  servlet:
+    context-path: /product
+
+spring:
+  application:
+    name: product-service
+
+  servlet:
+    multipart:
+      max-file-size: 500MB
+      max-request-size: 500MB
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:product_db}
+    username: ${DB_USER:product_user}
+    password: ${DB_PASSWORD:product123}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 5
+      connection-timeout: 30000
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+        jdbc:
+          batch_size: 20
+        order_inserts: true
+        order_updates: true
+    show-sql: false
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${keycloak.server-url}/realms/${keycloak.realm}
+
+  sql:
+    init:
+      platform: postgresql
+
+springdoc:
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: true
+    operations-sorter: method
+    tags-sorter: alpha
+    try-it-out-enabled: true
+    filter: true
+    display-request-duration: true
+    default-model-expand-depth: 3
+    default-model-rendering: example
+  show-actuator: true
+  default-produces-media-type: application/json
+  default-consumes-media-type: application/json
+  packages-to-scan: com.digitalasset.product_service.controller
+  paths-to-match: /api/**
+
+# Swagger Custom Properties
+swagger:
+  enabled: true
+  title: "Product Service API"
+  description: "Product Management Service with Keycloak Integration"
+  version: "1.0.0"
+  contact:
+    name: "Digital Asset Team"
+    email: "team@digitalasset.com"
+    url: "https://github.com/digital-asset"
+
+keycloak:
+  server-url: http://localhost:8081
+  realm: digital-asset
+  client-id: auth-service
+  client-secret: "auth-service-secret"
+
+minio:
+  url: ${MINIO_URL:http://localhost:9000}
+  access-key: ${MINIO_ACCESS_KEY:minioadmin}
+  secret-key: ${MINIO_SECRET_KEY:minioadmin123}
+  bucket: ${MINIO_BUCKET:digital-assets}
+
+app:
+  jwt:
+    issuer: ${keycloak.server-url}/realms/${keycloak.realm}
+
+logging:
+  level:
+    com.digitalasset.product_service: DEBUG
+    org.springframework.security: INFO
+    org.springframework.web: INFO
+    org.hibernate.SQL: DEBUG
+    org.hibernate.type.descriptor.sql.BasicBinder: TRACE
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always

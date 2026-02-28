@@ -66,13 +66,23 @@ spring:
             - Path=/auth/swagger-ui/**,/auth/v3/api-docs/**
           filters:
             - StripPrefix=1
-        # Product Service
-        - id: product-service
+        # Product Service - PUBLIC endpoints
+        - id: product-service-public
           uri: lb://product-service
           predicates:
-            - Path=/api/products/**
+            - Path=/api/v1/products/**
           filters:
-            - StripPrefix=1
+            - name: CircuitBreaker
+              args:
+                name: productService
+                fallbackUri: forward:/fallback/product
+
+        # Product Service - PROTECTED endpoints
+        - id: product-service-protected
+          uri: lb://product-service
+          predicates:
+            - Path=/api/v1/seller/products/**,/api/v1/admin/products/**
+          filters:
             - name: CircuitBreaker
               args:
                 name: productService
