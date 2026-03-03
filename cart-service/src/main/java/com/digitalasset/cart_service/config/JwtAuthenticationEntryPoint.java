@@ -1,6 +1,5 @@
 package com.digitalasset.cart_service.config;
 
-import com.digitalasset.user_service.dto.response.ApiResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -21,10 +20,9 @@ public class JwtAuthenticationEntryPoint implements AuthenticationEntryPoint {
        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
 
-        ApiResponse<?> errorResponse = ApiResponse.builder()
-                .code(HttpServletResponse.SC_UNAUTHORIZED)
-                .message("Login said invalid or expired")
-                .build();
+        java.util.Map<String, Object> errorResponse = new java.util.HashMap<>();
+        errorResponse.put("code", HttpServletResponse.SC_UNAUTHORIZED);
+        errorResponse.put("message", "Login said invalid or expired");
 
         ObjectMapper objectMapper = new ObjectMapper();
         response.getWriter().write(objectMapper.writeValueAsString(errorResponse));
