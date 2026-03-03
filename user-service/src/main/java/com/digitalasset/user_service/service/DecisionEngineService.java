@@ -9,6 +9,9 @@ import com.digitalasset.user_service.entity.UserDevice;
 import com.digitalasset.user_service.repository.UserDeviceRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,7 +35,13 @@ public class DecisionEngineService {
         // 1. Check Identity (Who is it? Are they suspended?)
         User user;
         try {
-            user = userService.getUserById(request.getUserId());
+            JwtAuthenticationToken authentication =
+                    (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+
+            Jwt jwt = authentication.getToken();
+            String userId = jwt.getSubject();
+
+            user = userService.getUserById(userId, jwt);
         } catch (Exception e) {
             return generateDenial("UNKNOWN_USER", 1.0);
         }

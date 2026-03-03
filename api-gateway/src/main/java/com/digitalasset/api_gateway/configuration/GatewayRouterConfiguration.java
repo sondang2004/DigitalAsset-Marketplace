@@ -12,12 +12,14 @@ public class GatewayRouterConfiguration {
         public RouteLocator routeLocator(RouteLocatorBuilder builder) {
 
                 return builder.routes()
-                                .route(r -> r.path("/product/**")
-                                                .uri("lb://PRODUCT-SERVICE"))
-                                .route(r -> r.path("/profile/api/v1/**")
-                                                .uri("lb://USER-SERVICE"))
-                                .route(r -> r.path("/file/**")
-                                                .uri("lb://FILE-SERVICE"))
+//                                .route(r -> r.path("/product/**")
+//                                                .uri("lb://PRODUCT-SERVICE"))
+                                .route("user-service", r -> r
+                                        .path("/user/**")
+                                        .uri("http://digital-asset-user:8082")
+                                )
+//                                .route(r -> r.path("/file/**")
+//                                                .uri("lb://FILE-SERVICE"))
                                 .build();
         }
 

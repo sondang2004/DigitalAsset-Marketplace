@@ -8,6 +8,9 @@ import com.digitalasset.user_service.entity.UserDevice;
 import com.digitalasset.user_service.repository.UserDeviceRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -80,7 +83,12 @@ public class DeviceService {
             device.setUserAgent(userAgent);
             device.setDeviceName(deviceName);
         } else {
-            User user = userService.getUserById(userId);
+            JwtAuthenticationToken authentication =
+                    (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+
+            Jwt jwt = authentication.getToken();
+
+            User user = userService.getUserById(userId, jwt);
             device = UserDevice.builder()
                     .user(user)
                     .deviceHash(deviceHash)
