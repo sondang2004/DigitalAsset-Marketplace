@@ -1,71 +1,60 @@
 package com.digitalasset.cart_service.exception;
 
-import com.digitalasset.user_service.exception.AppException;
-import com.digitalasset.user_service.exception.ErrorCode;
-import com.digitalasset.user_service.exception.ErrorResponse;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.validation.BindingResult;
-import org.springframework.validation.FieldError;
-import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.context.request.WebRequest;
 
-import java.util.List;
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 @RestControllerAdvice
-@Slf4j
 public class GlobalExceptionHandler {
 
-    @ExceptionHandler(Exception.class)
-    ResponseEntity<ErrorResponse> handleException(Exception exception, WebRequest request) {
-        log.error("Exception occurred", exception);
-
-        ErrorCode errorCode = ErrorCode.INTERNAL_SERVER_ERROR;
-        ErrorResponse response = ErrorResponse.builder()
-                .code(errorCode.getCode())
-                .status(errorCode.getHttpStatus().value())
-                .message(errorCode.getMessage())
-                .error(errorCode.getHttpStatus().getReasonPhrase())
-                .path(request.getDescription(false).replace("uri=", ""))
-                .build();
-
-        return ResponseEntity.status(errorCode.getHttpStatus()).body(response);
+    @ExceptionHandler(CartCapacityExceededException.class)
+    public ResponseEntity<Object> handleCartCapacityExceeded(CartCapacityExceededException ex) {
+        return buildErrorResponse(HttpStatus.BAD_REQUEST, "CART_CAPACITY_EXCEEDED", ex.getMessage());
     }
 
-    @ExceptionHandler(AppException.class)
-    ResponseEntity<ErrorResponse> handleAppException(AppException appException, WebRequest request) {
-        ErrorCode errorCode = appException.getErrorCode();
-
-        ErrorResponse response = ErrorResponse.builder()
-                .code(errorCode.getCode())
-                .status(errorCode.getHttpStatus().value())
-                .message(errorCode.getMessage())
-                .error(errorCode.getHttpStatus().getReasonPhrase())
-                .path(request.getDescription(false).replace("uri=", ""))
-                .build();
-
-        return ResponseEntity.status(errorCode.getHttpStatus()).body(response);
+    @ExceptionHandler(DuplicateProductException.class)
+    public ResponseEntity<Object> handleDuplicateProduct(DuplicateProductException ex) {
+        return buildErrorResponse(HttpStatus.BAD_REQUEST, "DUPLICATE_PRODUCT", ex.getMessage());
     }
 
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    ResponseEntity<ErrorResponse> handleMethodArgumentNotValidException(MethodArgumentNotValidException exception, WebRequest request) {
-        BindingResult bindingResult = exception.getBindingResult();
-        List<FieldError> fieldErrors = bindingResult.getFieldErrors();
-
-        List<String> errors = fieldErrors.stream().map(DefaultMessageSourceResolvable::getDefaultMessage).toList();
-        ErrorResponse errorResponse = ErrorResponse.builder()
-                .code(HttpStatus.BAD_REQUEST.value())
-                .status(HttpStatus.BAD_REQUEST.value())
-                .message(errors.size() > 1 ? String.join(", ", errors) : errors.getFirst())
-                .error(HttpStatus.BAD_REQUEST.getReasonPhrase())
-                .path(request.getDescription(false).replace("uri=", ""))
-                .build();
-
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
+    @ExceptionHandler(ProductUnavailableException.class)
+    public ResponseEntity<Object> handleProductUnavailable(ProductUnavailableException ex) {
+        return buildErrorResponse(HttpStatus.CONFLICT, "PRODUCT_UNAVAILABLE", ex.getMessage());
     }
 
+    @ExceptionHandler(AlreadyOwnedException.class)
+    public ResponseEntity<Object> handleAlreadyOwned(AlreadyOwnedException ex) {
+        return buildErrorResponse(HttpStatus.FORBIDDEN, "ALREADY_OWNED", ex.getMessage());
+    }
+
+    @ExceptionHandler(PriceChangedException.class)
+    public ResponseEntity<Object> handlePriceChanged(PriceChangedException ex) {
+        return buildErrorResponse(HttpStatus.CONFLICT, "PRICE_CHANGED", ex.getMessage());
+    }
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<Object> handleResourceNotFound(ResourceNotFoundException ex) {
+        return buildErrorResponse(HttpStatus.NOT_FOUND, "NOT_FOUND", ex.getMessage());
+    }
+
+    @ExceptionHandler(RuntimeException.class)
+    public ResponseEntity<Object> handleRuntimeException(RuntimeException ex) {
+        return buildErrorResponse(HttpStatus.BAD_REQUEST, "BAD_REQUEST", ex.getMessage());
+    }
+
+    private ResponseEntity<Object> buildErrorResponse(HttpStatus status, String code, String message) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("timestamp", LocalDateTime.now());
+        body.put("status", status.value());
+        body.put("error", status.getReasonPhrase());
+        body.put("code", code);
+        body.put("message", message);
+
+        return new ResponseEntity<>(body, status);
+    }
 }
