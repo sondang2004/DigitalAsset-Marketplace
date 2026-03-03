@@ -1,12 +1,13 @@
 package com.digitalasset.user_service.controller;
 
+import com.digitalasset.user_service.dto.request.*;
+import com.digitalasset.user_service.entity.SellerRequest;
 import com.digitalasset.user_service.entity.User;
-import com.digitalasset.user_service.dto.request.CreateUserRequest;
-import com.digitalasset.user_service.dto.request.UpdateUserRequest;
 import com.digitalasset.user_service.dto.response.ApiResponse;
 import com.digitalasset.user_service.dto.response.UpdateUserResponse;
 import com.digitalasset.user_service.entity.User;
 import com.digitalasset.user_service.service.UserService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -42,14 +43,18 @@ public class UserController {
         return ApiResponse.<User>builder()
                 .code(HttpStatus.OK.value())
                 .message("Profile retrieved successfully")
-                .result(UserService.getUserById(userId))
+                .result(UserService.getUserById(userId, jwt))
                 .build();
     }
 
     @PostMapping("/me/seller-request")
-    public ApiResponse<Void> requestSellerStatus(@AuthenticationPrincipal Jwt jwt) {
+    public ApiResponse<Void> requestSellerStatus(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody BecomeSellerRequest becomeSellerRequest) {
         var userId = jwt.getSubject();
-        UserService.requestSellerStatus(userId);
+        String username = jwt.getClaim("preferred_username");
+        String email = jwt.getClaim("email");
+        UserService.requestSellerStatus(userId, username, email, becomeSellerRequest.getReason());
         return ApiResponse.<Void>builder()
                 .code(HttpStatus.OK.value())
                 .message("Seller status requested successfully")
@@ -57,7 +62,7 @@ public class UserController {
     }
 
     @GetMapping("/all")
-    @PreAuthorize("hasAuthority('ROLE_ADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN')")
     public ApiResponse<List<User>> getAllProfiles() {
         return ApiResponse.<List<User>>builder()
                 .code(HttpStatus.OK.value())

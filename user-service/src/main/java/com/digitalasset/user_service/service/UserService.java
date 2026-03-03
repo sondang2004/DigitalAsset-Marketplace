@@ -20,6 +20,7 @@ import org.keycloak.representations.idm.UserRepresentation;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.digitalasset.user_service.dto.request.CreateUserRequest;
@@ -31,6 +32,7 @@ import com.digitalasset.user_service.exception.ErrorCode;
 import com.digitalasset.user_service.repository.UserRepository;
 import java.net.URI;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -99,11 +101,13 @@ public class UserService {
 
     @Transactional
     public UpdateUserResponse updateUser(String userId, UpdateUserRequest request) {
+
         User user = UserRepository.findById(userId)
                 .orElseThrow(() -> new AppException(ErrorCode.PROFILE_NOT_FOUND));
 
         try {
             UserRepresentation representation = new UserRepresentation();
+
             Optional.ofNullable(request.getUsername()).ifPresent(representation::setUsername);
             Optional.ofNullable(request.getEmail()).ifPresent(representation::setEmail);
             Optional.ofNullable(request.getFirstName()).ifPresent(representation::setFirstName);
@@ -111,21 +115,18 @@ public class UserService {
 
             keycloak.realm(realm).users().get(user.getId()).update(representation);
 
-            user.setUsername(request.getUsername());
-            user.setEmail(request.getEmail());
-            user.setFirstName(request.getFirstName());
-            user.setLastName(request.getLastName());
+            Optional.ofNullable(request.getUsername()).ifPresent(user::setUsername);
+            Optional.ofNullable(request.getEmail()).ifPresent(user::setEmail);
+            Optional.ofNullable(request.getFirstName()).ifPresent(user::setFirstName);
+            Optional.ofNullable(request.getLastName()).ifPresent(user::setLastName);
+
+            Optional.ofNullable(request.getBirthDate()).ifPresent(user::setBirthDate);
+            Optional.ofNullable(request.getPhoneNumber()).ifPresent(user::setPhoneNumber);
+            Optional.ofNullable(request.getBio()).ifPresent(user::setBio);
 
             UserRepository.save(user);
-        }catch (WebApplicationException e){
-            UserRepresentation rollback = new UserRepresentation();
-            rollback.setEmail(user.getEmail());
-            rollback.setFirstName(user.getFirstName());
-            rollback.setLastName(user.getLastName());
-            keycloak.realm(realm).users().get(userId).update(rollback);
 
-            log.info("Successfully rolled back Keycloak changes");
-        } catch (DataIntegrityViolationException exception) {
+        } catch (DataIntegrityViolationException e) {
             throw new AppException(ErrorCode.EMAIL_EXISTED);
         }
 
@@ -141,19 +142,39 @@ public class UserService {
                 .build();
     }
 
-    public User getUserById(String id) {
+    public User getUserById(String id, Jwt jwt) {
+        UserRole currentRole = extractRoleFromJwt(jwt);
+
         return UserRepository.findById(id)
-                .orElseThrow(() -> new AppException(ErrorCode.PROFILE_NOT_FOUND));
+                .map(user -> {
+                    if (user.getRole() != currentRole) {
+                        user.setRole(currentRole);
+                        return UserRepository.save(user);
+                    }
+                    return user;
+                })
+                .orElseGet(() -> {
+                    User newUser = User.builder()
+                            .id(id)
+                            .username(jwt.getClaim("preferred_username"))
+                            .email(jwt.getClaim("email"))
+                            .firstName(jwt.getClaim("given_name"))
+                            .lastName(jwt.getClaim("family_name"))
+                            .status(UserStatus.ACTIVE)
+                            .role(currentRole)
+                            .build();
+
+                    return UserRepository.save(newUser);
+                });
     }
 
+    private final SellerRequestService sellerRequestService;
+
     @Transactional
-    public void requestSellerStatus(String userId) {
-        User user = getUserById(userId);
-        if (user.getStatus() != UserStatus.ACTIVE) {
-            throw new RuntimeException("User must be active to request seller status");
-        }
-        user.setStatus(UserStatus.PENDING_SELLER);
-        UserRepository.save(user);
+    public void requestSellerStatus(String userId, String username, String email, String reason) {
+        User user = UserRepository.findById(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+        sellerRequestService.createRequest(userId, user.getUsername(), user.getEmail(), reason);
     }
 
     @PreAuthorize("hasAuthority('ADMIN')")
@@ -166,5 +187,20 @@ public class UserService {
         String path = location.getPath();
 
         return path.substring(path.lastIndexOf("/") + 1);
+    }
+
+    private UserRole extractRoleFromJwt(Jwt jwt) {
+        var realmAccess = jwt.getClaim("realm_access");
+        if (realmAccess instanceof Map<?, ?> map) {
+            var roles = (List<String>) map.get("roles");
+
+            if (roles.contains("ADMIN")) {
+                return UserRole.ADMIN;
+            }
+            if (roles.contains("SELLER")) {
+                return UserRole.SELLER;
+            }
+        }
+        return UserRole.BUYER;
     }
 }

@@ -89,6 +89,19 @@ spring:
                 fallbackUri: forward:/fallback/product
             - name: AuthenticationFilter
 
+            # ================= USER SERVICE =================
+        - id: user-service
+          uri: http://digital-asset-user:8082
+          predicates:
+            - Path=/user/**
+          filters:
+            - StripPrefix=1
+            - name: CircuitBreaker
+              args:
+                name: userService
+                fallbackUri: forward:/fallback/user
+#            - name: AuthenticationFilter
+
         # Cart Service
         - id: cart-service
           uri: lb://cart-service
@@ -180,14 +193,6 @@ spring:
           max-active: 8
           max-idle: 8
           min-idle: 0
-
-  # ================= SECURITY (JWT) =================
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          issuer-uri: http://keycloak:8080/realms/digital-asset
-          jwk-set-uri: http://keycloak:8080/realms/digital-asset/protocol/openid-connect/certs
 
   # ================= CORS =================
   cors:

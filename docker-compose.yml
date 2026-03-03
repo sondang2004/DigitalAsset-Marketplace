@@ -100,8 +100,8 @@ services:
       DB_PASSWORD: auth123
       KEYCLOAK_SERVER_URL: http://keycloak:8080
       KEYCLOAK_REALM: digital-asset
-      KEYCLOAK_CLIENT_ID: user-service
-      KEYCLOAK_CLIENT_SECRET: user-service-secret
+      KEYCLOAK_CLIENT_ID: auth-service
+      KEYCLOAK_CLIENT_SECRET: auth-service-secret
     depends_on:
       postgres:
         condition: service_healthy
@@ -110,7 +110,7 @@ services:
     networks:
       - digital-asset-network
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8082/actuator/health || exit 1"]
+      test: ["CMD-SHELL", "curl -f http://localhost:8082/user/actuator/health || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -177,7 +177,7 @@ services:
     networks:
       - digital-asset-network
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3

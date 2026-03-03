@@ -1,11 +1,11 @@
 server:
   port: 8082
   servlet:
-    context-path: /auth
+    context-path: /user
 
 spring:
   datasource:
-    url: jdbc:postgresql://${DB_HOST:postgres}:${DB_PORT:5432}/${DB_NAME:auth_db}
+    url: jdbc:postgresql://${DB_HOST:postgres}:${DB_PORT:5432}/${DB_NAME:user_db}
     username: ${DB_USER:auth_user}
     password: ${DB_PASSWORD:auth123}
     driver-class-name: org.postgresql.Driver
@@ -21,7 +21,7 @@ spring:
 
 # Keycloak Configuration for Docker environment
 keycloak:
-  server-url: ${KEYCLOAK_SERVER_URL:http://keycloak:8080}
+  server-url: ${KEYCLOAK_SERVER_URL:http://digital-asset-keycloak:8080}
   realm: ${KEYCLOAK_REALM:digital-asset}
   client-id: ${KEYCLOAK_CLIENT_ID:auth-service}
   client-secret: ${KEYCLOAK_CLIENT_SECRET:auth-service-secret}

@@ -15,6 +15,8 @@ public class KeycloakConfig {
     @Value("${keycloak.realm}")
     private String realm;
 
+    public String getRealm() { return realm; }
+
     @Value("${keycloak.client-id}")
     private String clientId;
 
