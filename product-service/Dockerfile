@@ -33,7 +33,9 @@ USER spring:spring
 
 COPY --from=builder /app/product-service/target/*.jar app.jar
 
-EXPOSE 8082
+
+EXPOSE 8083
+
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
     CMD curl --fail --silent http://localhost:8083/product/actuator/health | grep -q '"status":"UP"' || exit 1

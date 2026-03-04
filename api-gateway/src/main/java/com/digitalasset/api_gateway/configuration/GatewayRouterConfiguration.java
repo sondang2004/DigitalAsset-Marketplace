@@ -12,6 +12,10 @@ public class GatewayRouterConfiguration {
         public RouteLocator routeLocator(RouteLocatorBuilder builder) {
 
                 return builder.routes()
+                                .route("product-service", r -> r
+                                        .path("/product/**")
+                                        .uri("http://digital-asset-product:8083")
+                                )
 //                                .route(r -> r.path("/product/**")
 //                                                .uri("lb://PRODUCT-SERVICE"))
                                 .route("user-service", r -> r

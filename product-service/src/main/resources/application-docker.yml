@@ -1,13 +1,13 @@
 server:
-  port: 8082
+  port: 8083
   servlet:
-    context-path: /auth
+    context-path: /product
 
 spring:
   datasource:
-    url: jdbc:postgresql://${DB_HOST:postgres}:${DB_PORT:5432}/${DB_NAME:auth_db}
-    username: ${DB_USER:auth_user}
-    password: ${DB_PASSWORD:auth123}
+    url: jdbc:postgresql://${DB_HOST:postgres}:${DB_PORT:5432}/${DB_NAME:product_db}
+    username: ${DB_USER:product_user}
+    password: ${DB_PASSWORD:product123}
     driver-class-name: org.postgresql.Driver
 
   jpa:
@@ -19,12 +19,18 @@ spring:
         format_sql: true
     show-sql: false
 
-# Keycloak Configuration for Docker environment
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_SERVER_URL:http://keycloak:8080}/realms/${KEYCLOAK_REALM:digital-asset}
+
+# Keycloak Docker config
 keycloak:
   server-url: ${KEYCLOAK_SERVER_URL:http://keycloak:8080}
   realm: ${KEYCLOAK_REALM:digital-asset}
-  client-id: ${KEYCLOAK_CLIENT_ID:auth-service}
-  client-secret: ${KEYCLOAK_CLIENT_SECRET:auth-service-secret}
+  client-id: ${KEYCLOAK_CLIENT_ID:product-service}
+  client-secret: ${KEYCLOAK_CLIENT_SECRET:product-service-secret}
 
 management:
   endpoints:
@@ -37,7 +43,7 @@ management:
 
 logging:
   level:
-    com.digitalasset.auth: INFO
+    com.digitalasset.product_service: INFO
     org.springframework.web: WARN
 
 springdoc:
