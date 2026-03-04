@@ -1,6 +1,5 @@
 package com.digitalasset.cart_service.config;
 
-import com.digitalasset.user_service.config.JwtAuthenticationEntryPoint;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
