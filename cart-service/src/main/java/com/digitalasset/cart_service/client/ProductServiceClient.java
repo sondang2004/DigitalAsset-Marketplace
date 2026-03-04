@@ -12,9 +12,9 @@ import java.util.UUID;
 @FeignClient(name = "product-service", url = "${product-service.url}", configuration = FeignConfig.class)
 public interface ProductServiceClient {
 
-    @GetMapping("/api/products/{id}")
+    @GetMapping("/api/v1/public/products/{id}")
     ProductResponse getProduct(@PathVariable("id") UUID productId);
 
-    @GetMapping("/api/products/{id}/ownership")
+    @GetMapping("/api/v1/public/products/{id}/ownership")
     OwnershipResponse checkOwnership(@PathVariable("id") UUID productId, @RequestParam("userId") String userId);
 }
