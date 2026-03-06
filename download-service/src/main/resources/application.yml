@@ -1,0 +1,109 @@
+server:
+  port: 8085
+
+spring:
+  webflux:
+    base-path: /download
+  application:
+    name: download-service
+
+  r2dbc:
+    url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:download_db}
+    username: ${DB_USER:download_user}
+    password: ${DB_PASSWORD:download123}
+    pool:
+      max-size: 20
+      initial-size: 5
+
+  sql:
+    init:
+      mode: always
+      platform: postgresql
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${keycloak.server-url}/realms/${keycloak.realm}
+
+  # Spring Cloud OpenFeign
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connectTimeout: 5000
+            readTimeout: 5000
+
+minio:
+  url: ${MINIO_URL:http://localhost:9000}
+  access-key: ${MINIO_ACCESS_KEY:minioadmin}
+  secret-key: ${MINIO_SECRET_KEY:minioadmin}
+  bucket: ${MINIO_BUCKET:digital-assets}
+
+keycloak:
+  server-url: ${KEYCLOAK_URL:http://localhost:8081}
+  realm: ${KEYCLOAK_REALM:digital-asset}
+  client-id: ${KEYCLOAK_CLIENT:auth-service}
+  client-secret: ${KEYCLOAK_SECRET:auth-service-secret}
+
+services:
+  user:
+    url: ${USER_SERVICE_URL:http://localhost:8082/user}
+  product:
+    url: ${PRODUCT_SERVICE_URL:http://localhost:8083/product}
+  order:
+    url: ${ORDER_SERVICE_URL:http://localhost:8084/cart} # Mapping to cart-service as per architecture
+
+app:
+  jwt:
+    issuer: ${keycloak.server-url}/realms/${keycloak.realm}
+  security:
+    encryption-key: ${ENCRYPTION_KEY:00000000000000000000000000000000} # 32 bytes AES
+    signed-url-secret: ${URL_SECRET:this-is-a-very-secret-key-for-hmac-sha256}
+
+logging:
+  level:
+    com.digitalasset.download_service: DEBUG
+    org.springframework.security: INFO
+    org.springframework.r2dbc: DEBUG
+    io.r2dbc.postgresql: DEBUG
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+springdoc:
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: true
+    operations-sorter: method
+    tags-sorter: alpha
+    try-it-out-enabled: true
+    filter: true
+  show-actuator: true
+  default-produces-media-type: application/json
+  default-consumes-media-type: application/json
+  packages-to-scan: com.digitalasset.download_service.controller
+
+swagger:
+  enabled: true
+  title: "Download Service API"
+  description: "Download Management Service"
+  version: "1.0.0"

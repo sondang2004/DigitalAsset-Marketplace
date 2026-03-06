@@ -1,34 +1,43 @@
 package com.digitalasset.download_service.config;
 
-import com.digitalasset.user_service.dto.response.ApiResponse;
+import com.digitalasset.download_service.dto.response.ApiResponse;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.AuthenticationException;
-import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.server.ServerAuthenticationEntryPoint;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
 
-import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
 @Slf4j
-public class JwtAuthenticationEntryPoint implements AuthenticationEntryPoint {
+public class JwtAuthenticationEntryPoint implements ServerAuthenticationEntryPoint {
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
-    public void commence(HttpServletRequest request, HttpServletResponse response, AuthenticationException authException) throws IOException {
-       log.error("Unauthorized error");
+    public Mono<Void> commence(ServerWebExchange exchange, AuthenticationException ex) {
+        log.error("Unauthorized error: {}", ex.getMessage());
 
-       response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-       response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
 
-        ApiResponse<?> errorResponse = ApiResponse.builder()
-                .code(HttpServletResponse.SC_UNAUTHORIZED)
+        ApiResponse<Void> errorResponse = ApiResponse.<Void>builder()
+                .code(HttpStatus.UNAUTHORIZED.value())
                 .message("Login said invalid or expired")
                 .build();
 
-        ObjectMapper objectMapper = new ObjectMapper();
-        response.getWriter().write(objectMapper.writeValueAsString(errorResponse));
-        response.flushBuffer();
+        try {
+            byte[] bytes = objectMapper.writeValueAsBytes(errorResponse);
+            DataBuffer buffer = exchange.getResponse().bufferFactory().wrap(bytes);
+            return exchange.getResponse().writeWith(Mono.just(buffer));
+        } catch (JsonProcessingException e) {
+            log.error("Failed to serialize auth error response", e);
+            return exchange.getResponse().setComplete();
+        }
     }
-
 }
