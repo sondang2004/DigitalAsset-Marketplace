@@ -1,6 +1,6 @@
 package com.digitalasset.payment_service.config;
 
-import com.digitalasset.user_service.dto.response.ApiResponse;
+import com.digitalasset.payment_service.dto.response.ApiResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

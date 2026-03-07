@@ -101,6 +101,7 @@ springdoc:
   default-produces-media-type: application/json
   default-consumes-media-type: application/json
   packages-to-scan: com.digitalasset.download_service.controller
+  paths-to-match: /api/**
 
 swagger:
   enabled: true
