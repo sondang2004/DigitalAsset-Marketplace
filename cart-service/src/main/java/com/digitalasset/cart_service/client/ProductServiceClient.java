@@ -16,6 +16,7 @@ public interface ProductServiceClient {
     @GetMapping("/api/v1/public/products/{id}")
     ApiResponse<ProductResponse> getProduct(@PathVariable("id") UUID productId);
 
+
     @GetMapping("/api/v1/public/products/{id}/ownership")
     OwnershipResponse checkOwnership(@PathVariable("id") UUID productId, @RequestParam("userId") String userId);
 }

@@ -1,71 +1,47 @@
 package com.digitalasset.download_service.exception;
 
-import com.digitalasset.user_service.exception.AppException;
-import com.digitalasset.user_service.exception.ErrorCode;
-import com.digitalasset.user_service.exception.ErrorResponse;
+import com.digitalasset.download_service.dto.response.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.validation.BindingResult;
-import org.springframework.validation.FieldError;
-import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.context.request.WebRequest;
+import reactor.core.publisher.Mono;
 
-import java.util.List;
-
-@RestControllerAdvice
 @Slf4j
+@RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(RuntimeException.class)
+    public Mono<ResponseEntity<ApiResponse<Void>>> handleRuntimeException(RuntimeException ex) {
+        log.error("Internal Runtime Error: ", ex);
+
+        HttpStatus status = HttpStatus.INTERNAL_SERVER_ERROR;
+        String message = ex.getMessage();
+
+        if (message.contains("Access Denied")) {
+            status = HttpStatus.FORBIDDEN;
+        } else if (message.contains("Account Suspended") || message.contains("Download Blocked")) {
+            status = HttpStatus.TOO_MANY_REQUESTS;
+        } else if (message.contains("not found")) {
+            status = HttpStatus.NOT_FOUND;
+        }
+
+        ApiResponse<Void> response = ApiResponse.<Void>builder()
+                .code(status.value())
+                .message(message)
+                .build();
+
+        return Mono.just(new ResponseEntity<>(response, status));
+    }
+
     @ExceptionHandler(Exception.class)
-    ResponseEntity<ErrorResponse> handleException(Exception exception, WebRequest request) {
-        log.error("Exception occurred", exception);
-
-        ErrorCode errorCode = ErrorCode.INTERNAL_SERVER_ERROR;
-        ErrorResponse response = ErrorResponse.builder()
-                .code(errorCode.getCode())
-                .status(errorCode.getHttpStatus().value())
-                .message(errorCode.getMessage())
-                .error(errorCode.getHttpStatus().getReasonPhrase())
-                .path(request.getDescription(false).replace("uri=", ""))
+    public Mono<ResponseEntity<ApiResponse<Void>>> handleGeneralException(Exception ex) {
+        log.error("Unhandled Exception: ", ex);
+        ApiResponse<Void> response = ApiResponse.<Void>builder()
+                .code(500)
+                .message("An unexpected error occurred.")
                 .build();
-
-        return ResponseEntity.status(errorCode.getHttpStatus()).body(response);
+        return Mono.just(new ResponseEntity<>(response, HttpStatus.INTERNAL_SERVER_ERROR));
     }
-
-    @ExceptionHandler(AppException.class)
-    ResponseEntity<ErrorResponse> handleAppException(AppException appException, WebRequest request) {
-        ErrorCode errorCode = appException.getErrorCode();
-
-        ErrorResponse response = ErrorResponse.builder()
-                .code(errorCode.getCode())
-                .status(errorCode.getHttpStatus().value())
-                .message(errorCode.getMessage())
-                .error(errorCode.getHttpStatus().getReasonPhrase())
-                .path(request.getDescription(false).replace("uri=", ""))
-                .build();
-
-        return ResponseEntity.status(errorCode.getHttpStatus()).body(response);
-    }
-
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    ResponseEntity<ErrorResponse> handleMethodArgumentNotValidException(MethodArgumentNotValidException exception, WebRequest request) {
-        BindingResult bindingResult = exception.getBindingResult();
-        List<FieldError> fieldErrors = bindingResult.getFieldErrors();
-
-        List<String> errors = fieldErrors.stream().map(DefaultMessageSourceResolvable::getDefaultMessage).toList();
-        ErrorResponse errorResponse = ErrorResponse.builder()
-                .code(HttpStatus.BAD_REQUEST.value())
-                .status(HttpStatus.BAD_REQUEST.value())
-                .message(errors.size() > 1 ? String.join(", ", errors) : errors.getFirst())
-                .error(HttpStatus.BAD_REQUEST.getReasonPhrase())
-                .path(request.getDescription(false).replace("uri=", ""))
-                .build();
-
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
-    }
-
 }

@@ -1,6 +1,6 @@
 package com.digitalasset.payment_service.config;
 
-import com.digitalasset.user_service.dto.response.ApiResponse;
+import com.digitalasset.payment_service.dto.response.ApiResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -16,7 +16,7 @@ public class JwtAuthenticationEntryPoint implements AuthenticationEntryPoint {
 
     @Override
     public void commence(HttpServletRequest request, HttpServletResponse response, AuthenticationException authException) throws IOException {
-       log.error("Unauthorized error");
+       log.error("Unauthorized error: {}", authException.getMessage());
 
        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
        response.setContentType(MediaType.APPLICATION_JSON_VALUE);

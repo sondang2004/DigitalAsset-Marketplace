@@ -80,6 +80,7 @@ public class PublicProductController {
                 .result(ProductResponse.fromEntity(product))
                 .build());
     }
+  
     @GetMapping("/{id}/ownership")
     @Operation(summary = "Check if user owns the product")
     public ResponseEntity<com.digitalasset.product_service.dto.response.OwnershipResponse> checkOwnership(

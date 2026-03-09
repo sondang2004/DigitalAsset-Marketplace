@@ -1,0 +1,123 @@
+package com.digitalasset.payment_service.controller;
+
+import com.digitalasset.payment_service.domain.entity.Order;
+import com.digitalasset.payment_service.domain.entity.Payment;
+import com.digitalasset.payment_service.domain.enums.OrderStatus;
+import com.digitalasset.payment_service.domain.enums.PaymentStatus;
+import com.digitalasset.payment_service.repository.OrderRepository;
+import com.digitalasset.payment_service.repository.PaymentRepository;
+import com.digitalasset.payment_service.service.LicenseGeneratorService;
+import com.digitalasset.payment_service.service.RevenueDistributionService;
+import com.stripe.exception.SignatureVerificationException;
+import com.stripe.model.Event;
+import com.stripe.model.EventDataObjectDeserializer;
+import com.stripe.model.PaymentIntent;
+import com.stripe.model.StripeObject;
+import com.stripe.net.Webhook;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/webhooks/stripe")
+@RequiredArgsConstructor
+@Slf4j
+public class StripeWebhookController {
+
+    @Value("${stripe.webhook-secret}")
+    private String endpointSecret;
+
+    private final PaymentRepository paymentRepository;
+    private final OrderRepository orderRepository;
+    private final LicenseGeneratorService licenseGeneratorService;
+    private final RevenueDistributionService revenueDistributionService;
+
+    @PostMapping
+    @Transactional
+    public ResponseEntity<String> handleStripeEvent(
+            @RequestBody String payload,
+            @RequestHeader("Stripe-Signature") String sigHeader) {
+
+        Event event = null;
+
+        try {
+            event = Webhook.constructEvent(payload, sigHeader, endpointSecret);
+        } catch (SignatureVerificationException e) {
+            log.error("Webhook signature verification failed.");
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid signature");
+        }
+
+        EventDataObjectDeserializer dataObjectDeserializer = event.getDataObjectDeserializer();
+        StripeObject stripeObject = null;
+
+        if (dataObjectDeserializer.getObject().isPresent()) {
+            stripeObject = dataObjectDeserializer.getObject().get();
+        } else {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Deserialization failed");
+        }
+
+        switch (event.getType()) {
+            case "payment_intent.succeeded":
+                PaymentIntent paymentIntent = (PaymentIntent) stripeObject;
+                handlePaymentIntentSucceeded(paymentIntent);
+                break;
+            case "payment_intent.payment_failed":
+                PaymentIntent failedIntent = (PaymentIntent) stripeObject;
+                handlePaymentIntentFailed(failedIntent);
+                break;
+            default:
+                log.info("Unhandled event type: {}", event.getType());
+        }
+
+        return ResponseEntity.ok("Success");
+    }
+
+    private void handlePaymentIntentSucceeded(PaymentIntent paymentIntent) {
+        String paymentIntentId = paymentIntent.getId();
+        
+        Payment payment = paymentRepository.findByProviderTransactionId(paymentIntentId)
+                .orElse(null);
+                
+        if (payment == null) {
+            log.error("Payment not found for Intent ID: {}", paymentIntentId);
+            return;
+        }
+
+        payment.setStatus(PaymentStatus.SUCCESS);
+        paymentRepository.save(payment);
+
+        Order order = payment.getOrder();
+        order.setStatus(OrderStatus.PAID);
+        orderRepository.save(order);
+
+        // 1. Generate Licenses
+        licenseGeneratorService.generateLicensesForOrder(order.getItems(), order.getUserId());
+        
+        // 2. Distribute Revenue
+        revenueDistributionService.distributeRevenue(order.getItems());
+        
+        log.info("Successfully processed payment and generated assets for Order: {}", order.getId());
+    }
+
+    private void handlePaymentIntentFailed(PaymentIntent paymentIntent) {
+        String paymentIntentId = paymentIntent.getId();
+        
+        Payment payment = paymentRepository.findByProviderTransactionId(paymentIntentId)
+                .orElse(null);
+                
+        if (payment != null) {
+            payment.setStatus(PaymentStatus.FAILED);
+            paymentRepository.save(payment);
+
+            Order order = payment.getOrder();
+            order.setStatus(OrderStatus.FAILED);
+            orderRepository.save(order);
+            
+            log.info("Marked payment and order as FAILED for intent: {}", paymentIntentId);
+        }
+    }
+}

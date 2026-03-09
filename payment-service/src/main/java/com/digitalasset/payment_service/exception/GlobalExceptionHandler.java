@@ -1,71 +1,49 @@
 package com.digitalasset.payment_service.exception;
 
-import com.digitalasset.user_service.exception.AppException;
-import com.digitalasset.user_service.exception.ErrorCode;
-import com.digitalasset.user_service.exception.ErrorResponse;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.support.DefaultMessageSourceResolvable;
+import com.digitalasset.payment_service.dto.response.ApiResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.validation.BindingResult;
-import org.springframework.validation.FieldError;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.context.request.WebRequest;
 
-import java.util.List;
+import java.util.stream.Collectors;
 
 @RestControllerAdvice
-@Slf4j
 public class GlobalExceptionHandler {
 
-    @ExceptionHandler(Exception.class)
-    ResponseEntity<ErrorResponse> handleException(Exception exception, WebRequest request) {
-        log.error("Exception occurred", exception);
-
-        ErrorCode errorCode = ErrorCode.INTERNAL_SERVER_ERROR;
-        ErrorResponse response = ErrorResponse.builder()
-                .code(errorCode.getCode())
-                .status(errorCode.getHttpStatus().value())
-                .message(errorCode.getMessage())
-                .error(errorCode.getHttpStatus().getReasonPhrase())
-                .path(request.getDescription(false).replace("uri=", ""))
-                .build();
-
-        return ResponseEntity.status(errorCode.getHttpStatus()).body(response);
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiResponse<Void>> handleIllegalArgumentException(IllegalArgumentException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.<Void>builder().code(HttpStatus.BAD_REQUEST.value()).message(e.getMessage()).build());
     }
 
-    @ExceptionHandler(AppException.class)
-    ResponseEntity<ErrorResponse> handleAppException(AppException appException, WebRequest request) {
-        ErrorCode errorCode = appException.getErrorCode();
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<ApiResponse<Void>> handleIllegalStateException(IllegalStateException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiResponse.<Void>builder().code(HttpStatus.CONFLICT.value()).message(e.getMessage()).build());
+    }
 
-        ErrorResponse response = ErrorResponse.builder()
-                .code(errorCode.getCode())
-                .status(errorCode.getHttpStatus().value())
-                .message(errorCode.getMessage())
-                .error(errorCode.getHttpStatus().getReasonPhrase())
-                .path(request.getDescription(false).replace("uri=", ""))
-                .build();
-
-        return ResponseEntity.status(errorCode.getHttpStatus()).body(response);
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAccessDeniedException(AccessDeniedException e) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ApiResponse.<Void>builder().code(HttpStatus.FORBIDDEN.value()).message("Access Denied").build());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    ResponseEntity<ErrorResponse> handleMethodArgumentNotValidException(MethodArgumentNotValidException exception, WebRequest request) {
-        BindingResult bindingResult = exception.getBindingResult();
-        List<FieldError> fieldErrors = bindingResult.getFieldErrors();
-
-        List<String> errors = fieldErrors.stream().map(DefaultMessageSourceResolvable::getDefaultMessage).toList();
-        ErrorResponse errorResponse = ErrorResponse.builder()
-                .code(HttpStatus.BAD_REQUEST.value())
-                .status(HttpStatus.BAD_REQUEST.value())
-                .message(errors.size() > 1 ? String.join(", ", errors) : errors.getFirst())
-                .error(HttpStatus.BAD_REQUEST.getReasonPhrase())
-                .path(request.getDescription(false).replace("uri=", ""))
-                .build();
-
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
+    public ResponseEntity<ApiResponse<Void>> handleValidationExceptions(MethodArgumentNotValidException e) {
+        String message = e.getBindingResult().getFieldErrors().stream()
+                .map(err -> err.getField() + ": " + err.getDefaultMessage())
+                .collect(Collectors.joining(", "));
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.<Void>builder().code(HttpStatus.BAD_REQUEST.value()).message(message).build());
     }
 
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiResponse<Void>> handleGenericException(Exception e) {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ApiResponse.<Void>builder().code(HttpStatus.INTERNAL_SERVER_ERROR.value())
+                        .message("An unexpected error occurred: " + e.getMessage()).build());
+    }
 }
