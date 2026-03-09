@@ -1,0 +1,56 @@
+server:
+  port: 8084
+  servlet:
+    context-path: /cart
+
+spring:
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:postgres}:${DB_PORT:5432}/${DB_NAME:cart_db}
+    username: ${DB_USER:cart_user}
+    password: ${DB_PASSWORD:cart123}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+    show-sql: false
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_SERVER_URL:http://keycloak:8080}/realms/${KEYCLOAK_REALM:digital-asset}
+
+# Keycloak Docker config
+keycloak:
+  server-url: ${KEYCLOAK_SERVER_URL:http://digital-asset-keycloak:8080}
+  realm: ${KEYCLOAK_REALM:digital-asset}
+  client-id: ${KEYCLOAK_CLIENT_ID:cart-service}
+  client-secret: ${KEYCLOAK_CLIENT_SECRET:cart-service-secret}
+
+product-service:
+  url: ${PRODUCT_SERVICE_URL:http://product-service:8083/product}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.digitalasset.cart_service: INFO
+    org.springframework.web: WARN
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs

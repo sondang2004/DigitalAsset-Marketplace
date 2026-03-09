@@ -1,5 +1,6 @@
 package com.digitalasset.cart_service.client;
 
+import com.digitalasset.cart_service.dto.response.ApiResponse;
 import com.digitalasset.cart_service.dto.response.OwnershipResponse;
 import com.digitalasset.cart_service.dto.response.ProductResponse;
 import org.springframework.cloud.openfeign.FeignClient;
@@ -12,9 +13,9 @@ import java.util.UUID;
 @FeignClient(name = "product-service", url = "${product-service.url}", configuration = FeignConfig.class)
 public interface ProductServiceClient {
 
-    @GetMapping("/api/products/{id}")
-    ProductResponse getProduct(@PathVariable("id") UUID productId);
+    @GetMapping("/api/v1/public/products/{id}")
+    ApiResponse<ProductResponse> getProduct(@PathVariable("id") UUID productId);
 
-    @GetMapping("/api/products/{id}/ownership")
+    @GetMapping("/api/v1/public/products/{id}/ownership")
     OwnershipResponse checkOwnership(@PathVariable("id") UUID productId, @RequestParam("userId") String userId);
 }

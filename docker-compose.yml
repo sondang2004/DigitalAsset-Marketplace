@@ -153,6 +153,47 @@ services:
       timeout: 10s
       retries: 3
 
+  cart-service:
+    build:
+      context: .
+      dockerfile: cart-service/Dockerfile
+    container_name: digital-asset-cart
+    restart: unless-stopped
+    ports:
+      - "8084:8084"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: cart_db
+      DB_USER: cart_user
+      DB_PASSWORD: cart123
+
+      KEYCLOAK_SERVER_URL: http://keycloak:8080
+      KEYCLOAK_REALM: digital-asset
+      KEYCLOAK_CLIENT_ID: cart-service
+      KEYCLOAK_CLIENT_SECRET: cart-service-secret
+
+      # gọi product-service qua docker network
+      PRODUCT_SERVICE_URL: http://product-service:8083/product
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+      product-service:
+        condition: service_started
+
+    networks:
+      - digital-asset-network
+
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -f http://localhost:8084/cart/actuator/health || exit 1" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
 
   api-gateway:
     build:

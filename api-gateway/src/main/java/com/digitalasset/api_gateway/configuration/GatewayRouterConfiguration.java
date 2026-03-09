@@ -16,14 +16,14 @@ public class GatewayRouterConfiguration {
                                         .path("/product/**")
                                         .uri("http://digital-asset-product:8083")
                                 )
-//                                .route(r -> r.path("/product/**")
-//                                                .uri("lb://PRODUCT-SERVICE"))
                                 .route("user-service", r -> r
                                         .path("/user/**")
                                         .uri("http://digital-asset-user:8082")
                                 )
-//                                .route(r -> r.path("/file/**")
-//                                                .uri("lb://FILE-SERVICE"))
+                                .route("cart-service", r -> r
+                                        .path("/cart/**")
+                                        .uri("http://digital-asset-cart:8084")
+                                )
                                 .build();
         }
 
