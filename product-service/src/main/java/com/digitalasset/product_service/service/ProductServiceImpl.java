@@ -117,7 +117,7 @@ public class ProductServiceImpl implements ProductService {
     public com.digitalasset.product_service.dto.response.OwnershipResponse checkOwnership(UUID productId, String userId) {
         // Just verify the product exists
         Product existingProduct = getProductById(productId);
-        
+
         // Ownership logic not modeled yet for buyers, return false to allow cart additions.
         return new com.digitalasset.product_service.dto.response.OwnershipResponse(false);
     }

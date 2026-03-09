@@ -59,7 +59,10 @@ public class CartServiceImpl implements
         Cart cart = getOrCreateCart(userId);
 
         // 1. Validate Product Availability and Price
-        ProductResponse product = productServiceClient.getProduct(productId);
+        ApiResponse<ProductResponse> response =
+                productServiceClient.getProduct(productId);
+        ProductResponse product =
+                response != null ? response.getResult() : null;
         if (product == null || !"APPROVED".equals(product.getStatus())) {
             throw new ProductUnavailableException("Product is not available or not approved.");
         }
@@ -117,7 +120,12 @@ public class CartServiceImpl implements
                 if (cart.getItems().size() >= 50)
                     break;
 
-                ProductResponse product = productServiceClient.getProduct(productId);
+                ApiResponse<ProductResponse> response =
+                        productServiceClient.getProduct(productId);
+
+                ProductResponse product =
+                        response != null ? response.getResult() : null;
+
                 if (product != null && "APPROVED".equals(product.getStatus())) {
                     OwnershipResponse ownership = productServiceClient.checkOwnership(productId, userId);
                     if (ownership != null && !ownership.isOwned() && !userId.equals(product.getSellerId().toString())) {
@@ -152,7 +160,11 @@ public class CartServiceImpl implements
         for (CartItem item : cart.getItems()) {
             List<String> itemWarnings = new ArrayList<>();
             try {
-                ProductResponse product = productServiceClient.getProduct(item.getProductId());
+                ApiResponse<ProductResponse> response =
+                        productServiceClient.getProduct(item.getProductId());
+
+                ProductResponse product =
+                        response != null ? response.getResult() : null;
                 if (product == null || !"APPROVED".equals(product.getStatus())) {
                     itemWarnings.add("Product is no longer available.");
                     isValid = false;
@@ -255,7 +267,11 @@ public class CartServiceImpl implements
         Cart cart = getOrCreateCart(userId);
         for (CartItem item : cart.getItems()) {
             try {
-                ProductResponse product = productServiceClient.getProduct(item.getProductId());
+                ApiResponse<ProductResponse> response =
+                        productServiceClient.getProduct(item.getProductId());
+
+                ProductResponse product =
+                        response != null ? response.getResult() : null;
                 if (product != null) {
                     item.setAddedPrice(product.getPrice());
                 }

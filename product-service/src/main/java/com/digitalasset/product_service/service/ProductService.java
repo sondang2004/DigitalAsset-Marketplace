@@ -16,7 +16,6 @@ public interface ProductService {
     Product updateProduct(UUID id, UUID sellerId, UpdateProductRequest request);
     void deleteProduct(UUID id, UUID sellerId);
 
-    // Ownership check
     com.digitalasset.product_service.dto.response.OwnershipResponse checkOwnership(UUID productId, String userId);
 
     // Public advanced search
