@@ -65,7 +65,7 @@ app:
   jwt:
     issuer: ${keycloak.server-url}/realms/${keycloak.realm}
   security:
-    encryption-key: ${ENCRYPTION_KEY:00000000000000000000000000000000} # 32 bytes AES
+    encryption-key: ${ENCRYPTION_KEY:00000000000000000000000000000000}
     signed-url-secret: ${URL_SECRET:this-is-a-very-secret-key-for-hmac-sha256}
 
 logging:

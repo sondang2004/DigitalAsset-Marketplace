@@ -18,7 +18,8 @@ public class SecurityConfig {
 
     private static final String[] PUBLIC_ENDPOINTS = {
             "/api/v1/profiles",
-
+            "/actuator/health",
+            "/actuator/info",
             // Swagger
             "/v3/api-docs/**",
             "/swagger-ui/**",

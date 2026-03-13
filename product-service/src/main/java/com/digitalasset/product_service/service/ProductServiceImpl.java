@@ -1,7 +1,9 @@
 package com.digitalasset.product_service.service;
 
+import com.digitalasset.product_service.client.PaymentServiceClient;
 import com.digitalasset.product_service.dto.request.CreateProductRequest;
 import com.digitalasset.product_service.dto.request.UpdateProductRequest;
+import com.digitalasset.product_service.dto.response.OwnershipResponse;
 import com.digitalasset.product_service.entity.Category;
 import com.digitalasset.product_service.exception.AppException;
 import com.digitalasset.product_service.exception.ErrorCode;
@@ -27,6 +29,7 @@ public class ProductServiceImpl implements ProductService {
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
     private final ReviewLogRepository reviewLogRepository;
+    private final PaymentServiceClient paymentServiceClient;
 
     @Override
     @Transactional(readOnly = true)
@@ -114,12 +117,12 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional(readOnly = true)
-    public com.digitalasset.product_service.dto.response.OwnershipResponse checkOwnership(UUID productId, String userId) {
-        // Just verify the product exists
-        Product existingProduct = getProductById(productId);
-
-        // Ownership logic not modeled yet for buyers, return false to allow cart additions.
-        return new com.digitalasset.product_service.dto.response.OwnershipResponse(false);
+    public OwnershipResponse checkOwnership(UUID productId, String userId) {
+        boolean owned = paymentServiceClient.checkOwnership(
+                productId,
+                userId
+        );
+        return new OwnershipResponse(owned);
     }
 
     @Override

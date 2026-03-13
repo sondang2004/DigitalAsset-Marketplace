@@ -32,7 +32,6 @@ public class CartServiceImpl implements
         SyncCartUseCase,
         ValidateCartUseCase,
         CheckoutUseCase,
-        UpdateQuantityUseCase,
         ClearCartUseCase,
         ToggleSelectionUseCase,
         RefreshCartUseCase,
@@ -44,7 +43,7 @@ public class CartServiceImpl implements
     private final CartItemRepository cartItemRepository;
     private final ProductServiceClient productServiceClient;
 
-    private static final BigDecimal PLATFORM_FEE_RATE = new BigDecimal("0.15");
+    private static final BigDecimal PLATFORM_FEE_RATE = new BigDecimal("0.10");
 
     @Override
     @Transactional(readOnly = true)
@@ -58,7 +57,12 @@ public class CartServiceImpl implements
     public CartResponse addProduct(String userId, UUID productId) {
         Cart cart = getOrCreateCart(userId);
 
-        // 1. Validate Product Availability and Price
+        boolean exists = cart.getItems().stream()
+                .anyMatch(item -> item.getProductId().equals(productId));
+        if (exists) {
+            throw new IllegalStateException("Product already in cart.");
+        }
+        // Validate Product Availability and Price
         ApiResponse<ProductResponse> response =
                 productServiceClient.getProduct(productId);
         ProductResponse product =
@@ -67,24 +71,26 @@ public class CartServiceImpl implements
             throw new ProductUnavailableException("Product is not available or not approved.");
         }
 
-        // 2. Prevent adding own product
+        // Prevent adding own product
         if (userId.equals(product.getSellerId().toString())) {
             throw new AlreadyOwnedException("Cannot buy your own product.");
         }
 
-        // 3. Prevent adding already owned product
+        // Prevent adding already owned product
         OwnershipResponse ownershipResponse = productServiceClient.checkOwnership(productId, userId);
         if (ownershipResponse != null && ownershipResponse.isOwned()) {
             throw new AlreadyOwnedException("You already own this product.");
         }
 
-        // 4. Create CartItem
+        // Create CartItem
         CartItem item = CartItem.builder()
                 .productId(product.getId())
                 .productName(product.getTitle())
                 .productImageUrl(product.getProductImageUrl())
                 .sellerId(product.getSellerId())
                 .addedPrice(product.getPrice())
+                .quantity(1)
+                .isSelected(true)
                 .build();
 
         // Cart Entity handles Capacity and Duplicate logic
@@ -228,20 +234,6 @@ public class CartServiceImpl implements
 
     @Override
     @Transactional
-    public CartResponse updateQuantity(String userId, UUID productId, int quantity) {
-        if (quantity < 1)
-            throw new IllegalArgumentException("Quantity must be at least 1");
-        Cart cart = getOrCreateCart(userId);
-        cart.getItems().stream()
-                .filter(item -> item.getProductId().equals(productId))
-                .findFirst()
-                .ifPresent(item -> item.setQuantity(quantity));
-        cartRepository.save(cart);
-        return mapToCartResponse(cart);
-    }
-
-    @Override
-    @Transactional
     public void clear(String userId) {
         Cart cart = getOrCreateCart(userId);
         cart.getItems().clear();
@@ -339,14 +331,13 @@ public class CartServiceImpl implements
                     .sellerId(item.getSellerId())
                     .addedPrice(item.getAddedPrice())
                     .currentPrice(item.getAddedPrice())
-                    .quantity(item.getQuantity())
                     .isSelected(Boolean.TRUE.equals(item.getIsSelected()))
                     .warnings(new ArrayList<>())
                     .build();
             itemDtos.add(dto);
 
             if (Boolean.TRUE.equals(item.getIsSelected())) {
-                BigDecimal itemTotal = item.getAddedPrice().multiply(BigDecimal.valueOf(item.getQuantity()));
+                BigDecimal itemTotal = item.getAddedPrice();
                 subtotal = subtotal.add(itemTotal);
             }
         }

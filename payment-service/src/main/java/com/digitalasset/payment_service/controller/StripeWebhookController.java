@@ -51,24 +51,36 @@ public class StripeWebhookController {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid signature");
         }
 
-        EventDataObjectDeserializer dataObjectDeserializer = event.getDataObjectDeserializer();
-        StripeObject stripeObject = null;
-
-        if (dataObjectDeserializer.getObject().isPresent()) {
-            stripeObject = dataObjectDeserializer.getObject().get();
-        } else {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Deserialization failed");
-        }
+        log.info("Received Stripe event: {}", event.getType());
 
         switch (event.getType()) {
+
             case "payment_intent.succeeded":
-                PaymentIntent paymentIntent = (PaymentIntent) stripeObject;
-                handlePaymentIntentSucceeded(paymentIntent);
+                try {
+                    PaymentIntent paymentIntent =
+                            (PaymentIntent) event.getDataObjectDeserializer()
+                                    .deserializeUnsafe();
+
+                    handlePaymentIntentSucceeded(paymentIntent);
+
+                } catch (Exception e) {
+                    log.error("Failed to deserialize payment_intent.succeeded", e);
+                }
                 break;
+
             case "payment_intent.payment_failed":
-                PaymentIntent failedIntent = (PaymentIntent) stripeObject;
-                handlePaymentIntentFailed(failedIntent);
+                try {
+                    PaymentIntent failedIntent =
+                            (PaymentIntent) event.getDataObjectDeserializer()
+                                    .deserializeUnsafe();
+
+                    handlePaymentIntentFailed(failedIntent);
+
+                } catch (Exception e) {
+                    log.error("Failed to deserialize payment_intent.payment_failed", e);
+                }
                 break;
+
             default:
                 log.info("Unhandled event type: {}", event.getType());
         }
@@ -84,6 +96,11 @@ public class StripeWebhookController {
                 
         if (payment == null) {
             log.error("Payment not found for Intent ID: {}", paymentIntentId);
+            return;
+        }
+
+        if (payment.getStatus() == PaymentStatus.SUCCESS) {
+            log.info("Payment already processed: {}", paymentIntentId);
             return;
         }
 

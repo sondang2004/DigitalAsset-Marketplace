@@ -33,7 +33,7 @@ public class LicenseKey {
     @Column(nullable = false)
     private String userId;
 
-    @Column(nullable = false, unique = true, length = 25)
+    @Column(nullable = false, unique = true, length = 50)
     private String keyString;
 
     @Enumerated(EnumType.STRING)

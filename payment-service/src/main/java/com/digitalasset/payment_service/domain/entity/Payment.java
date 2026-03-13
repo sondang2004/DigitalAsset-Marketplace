@@ -33,7 +33,7 @@ public class Payment {
     @Column(nullable = false)
     private PaymentProvider provider;
 
-    @Column(nullable = false)
+    @Column(nullable = false, unique = true)
     private String providerTransactionId;
 
     @Column(nullable = false, precision = 12, scale = 2)

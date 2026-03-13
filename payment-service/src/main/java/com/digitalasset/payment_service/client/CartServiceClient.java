@@ -10,5 +10,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 public interface CartServiceClient {
 
     @PostMapping("/api/cart/checkout")
-    ApiResponse<CheckoutPayload> proceedToCheckout(@RequestHeader("X-User-Id") String userId);
+    ApiResponse<CheckoutPayload> proceedToCheckout(
+            @RequestHeader("X-User-Id") String userId);
 }
