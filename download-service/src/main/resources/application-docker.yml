@@ -1,0 +1,96 @@
+server:
+  port: 8085
+
+spring:
+  webflux:
+    base-path: /download
+
+  application:
+    name: download-service
+
+  r2dbc:
+    url: r2dbc:postgresql://${DB_HOST:postgres}:${DB_PORT:5432}/${DB_NAME:download_db}
+    username: ${DB_USER:download_user}
+    password: ${DB_PASSWORD:download123}
+    pool:
+      max-size: 20
+      initial-size: 5
+
+  sql:
+    init:
+      mode: never
+
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${keycloak.server-url}/realms/${keycloak.realm}
+
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connectTimeout: 5000
+            readTimeout: 5000
+
+# MinIO Configuration (Docker)
+minio:
+  url: ${MINIO_URL:http://minio:9000}
+  access-key: ${MINIO_ACCESS_KEY:minioadmin}
+  secret-key: ${MINIO_SECRET_KEY:minioadmin}
+  bucket: ${MINIO_BUCKET:digital-assets}
+
+# Keycloak Configuration (Docker)
+keycloak:
+  server-url: ${KEYCLOAK_SERVER_URL:http://keycloak:8080}
+  realm: ${KEYCLOAK_REALM:digital-asset}
+  client-id: ${KEYCLOAK_CLIENT_ID:auth-service}
+  client-secret: ${KEYCLOAK_CLIENT_SECRET:auth-service-secret}
+
+# Internal Microservice URLs
+services:
+  user:
+    url: ${USER_SERVICE_URL:http://user-service:8082/user}
+  product:
+    url: ${PRODUCT_SERVICE_URL:http://product-service:8083/product}
+  order:
+    url: ${ORDER_SERVICE_URL:http://cart-service:8084/cart}
+
+app:
+  jwt:
+    issuer: ${keycloak.server-url}/realms/${keycloak.realm}
+
+  security:
+    encryption-key: ${ENCRYPTION_KEY:00000000000000000000000000000000}
+    signed-url-secret: ${URL_SECRET:this-is-a-very-secret-key-for-hmac-sha256}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.digitalasset.download_service: INFO
+    org.springframework.security: INFO
+    org.springframework.r2dbc: WARN
+    io.r2dbc.postgresql: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs

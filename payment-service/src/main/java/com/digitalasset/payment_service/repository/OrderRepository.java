@@ -1,13 +1,38 @@
 package com.digitalasset.payment_service.repository;
 
 import com.digitalasset.payment_service.domain.entity.Order;
+import com.digitalasset.payment_service.domain.enums.OrderStatus;
+import com.digitalasset.payment_service.dto.Projection.OrderStatsProjection;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
 public interface OrderRepository extends JpaRepository<Order, UUID> {
-    List<Order> findByUserId(String userId);
+    Page<Order> findByUserId(String userId, Pageable pageable);
+    Page<Order> findByUserIdAndStatus(String userId, OrderStatus status, Pageable pageable);
+    boolean existsByUserIdAndStatusAndItemsProductId(String userId, OrderStatus status, UUID productId);
+
+    @Query("SELECT DISTINCT o FROM Order o LEFT JOIN FETCH o.items i LEFT JOIN FETCH i.licenseKey WHERE o.userId = :userId")
+    Page<Order> findByUserIdWithLicenses(@Param("userId") String userId, Pageable pageable);
+
+    @Query("SELECT DISTINCT o FROM Order o LEFT JOIN FETCH o.items i LEFT JOIN FETCH i.licenseKey WHERE o.userId = :userId AND o.status = :status")
+    Page<Order> findByUserIdAndStatusWithLicenses(@Param("userId") String userId, @Param("status") OrderStatus status, Pageable pageable);
+
+    @Query("""
+       SELECT 
+           COUNT(o) as totalOrders,
+           COALESCE(SUM(o.totalAmount),0) as totalSpent
+       FROM Order o
+       WHERE o.userId = :userId AND o.status = 'PAID'
+       """)
+    OrderStatsProjection getOrderStatsByUserId(@Param("userId") String userId);
+
+    Optional<Order> findFirstByUserIdOrderByCreatedAtDesc(String userId);
 }

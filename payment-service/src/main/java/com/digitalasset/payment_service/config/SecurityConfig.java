@@ -24,6 +24,7 @@ public class SecurityConfig {
     private static final String[] PUBLIC_ENDPOINTS = {
             "/api/v1/profiles",
             "/api/v1/users",
+            "/api/v1/webhooks/stripe",
             // Swagger
             "/v3/api-docs/**",
             "/swagger-ui/**",

@@ -20,7 +20,6 @@ public class CartItemDto {
     private UUID sellerId;
     private BigDecimal currentPrice;
     private BigDecimal addedPrice;
-    private int quantity;
     private boolean isSelected;
     private List<String> warnings;
 }

@@ -21,7 +21,6 @@ public class CartController {
         private final SyncCartUseCase syncCartUseCase;
         private final ValidateCartUseCase validateCartUseCase;
         private final CheckoutUseCase checkoutUseCase;
-        private final UpdateQuantityUseCase updateQuantityUseCase;
         private final ClearCartUseCase clearCartUseCase;
         private final ToggleSelectionUseCase toggleSelectionUseCase;
         private final RefreshCartUseCase refreshCartUseCase;
@@ -89,19 +88,6 @@ public class CartController {
                                 .code(HttpStatus.OK.value())
                                 .message("Success")
                                 .result(checkoutUseCase.proceedToCheckout(userId))
-                                .build());
-        }
-
-        @PatchMapping("/items/{productId}")
-        public ResponseEntity<ApiResponse<CartResponse>> updateQuantity(
-                        @RequestHeader("X-User-Id") String userId,
-                        @PathVariable UUID productId,
-                        @RequestBody UpdateQuantityRequest request) {
-
-                return ResponseEntity.ok(ApiResponse.<CartResponse>builder()
-                                .code(HttpStatus.OK.value())
-                                .message("Success")
-                                .result(updateQuantityUseCase.updateQuantity(userId, productId, request.getQuantity()))
                                 .build());
         }
 

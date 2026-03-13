@@ -27,7 +27,7 @@ spring:
 
 # Keycloak Docker config
 keycloak:
-  server-url: ${KEYCLOAK_SERVER_URL:http://digital-asset-keycloak:8080}
+  server-url: ${KEYCLOAK_SERVER_URL:http://keycloak:8080}
   realm: ${KEYCLOAK_REALM:digital-asset}
   client-id: ${KEYCLOAK_CLIENT_ID:cart-service}
   client-secret: ${KEYCLOAK_CLIENT_SECRET:cart-service-secret}

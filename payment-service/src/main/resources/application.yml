@@ -77,14 +77,15 @@ swagger:
     url: "https://github.com/digital-asset"
 
 stripe:
-  secret-key: ${STRIPE_SECRET_KEY:sk_test_placeholder}
-  webhook-secret: ${STRIPE_WEBHOOK_SECRET:whsec_placeholder}
+  secret-key: ${STRIPE_SECRET_KEY}
+  publishable-key: ${STRIPE_PUBLIC_KEY}
+  webhook-secret: ${STRIPE_WEBHOOK_SECRET}
 
 cart-service:
-  url: ${CART_SERVICE_URL:http://localhost:8084}
+  url: ${CART_SERVICE_URL:http://localhost:8084/cart}
 
 product-service:
-  url: ${PRODUCT_SERVICE_URL:http://localhost:8083/api/v1}
+  url: ${PRODUCT_SERVICE_URL:http://localhost:8083/product/api/v1}
 
 keycloak:
   server-url: http://localhost:8080

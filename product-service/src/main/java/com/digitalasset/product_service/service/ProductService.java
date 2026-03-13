@@ -3,6 +3,7 @@ package com.digitalasset.product_service.service;
 import com.digitalasset.product_service.dto.request.CreateProductRequest;
 import com.digitalasset.product_service.dto.request.ProductSearchRequest;
 import com.digitalasset.product_service.dto.request.UpdateProductRequest;
+import com.digitalasset.product_service.dto.response.OwnershipResponse;
 import com.digitalasset.product_service.entity.Product;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -16,8 +17,7 @@ public interface ProductService {
     Product updateProduct(UUID id, UUID sellerId, UpdateProductRequest request);
     void deleteProduct(UUID id, UUID sellerId);
 
-    com.digitalasset.product_service.dto.response.OwnershipResponse checkOwnership(UUID productId, String userId);
-
+    OwnershipResponse checkOwnership(UUID productId, String userId);
     // Public advanced search
     Page<Product> searchProducts(ProductSearchRequest searchRequest, Pageable pageable);
 

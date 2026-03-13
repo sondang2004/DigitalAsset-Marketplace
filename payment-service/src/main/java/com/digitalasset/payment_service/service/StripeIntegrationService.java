@@ -28,7 +28,7 @@ public class StripeIntegrationService {
     @Value("${stripe.secret-key}")
     private String secretKey;
 
-    @Value("${stripe.publishable-key:pk_test_placeholder}")
+    @Value("${stripe.publishable-key}")
     private String publishableKey;
 
     private final OrderRepository orderRepository;
@@ -56,6 +56,11 @@ public class StripeIntegrationService {
             PaymentIntentCreateParams params = PaymentIntentCreateParams.builder()
                     .setAmount(amountInCents)
                     .setCurrency("usd")
+                    .setAutomaticPaymentMethods(
+                            PaymentIntentCreateParams.AutomaticPaymentMethods.builder()
+                                    .setEnabled(true)
+                                    .build()
+                    )
                     .putMetadata("orderId", order.getId().toString())
                     .build();
 
@@ -77,7 +82,8 @@ public class StripeIntegrationService {
                     .build();
 
         } catch (StripeException e) {
-            throw new RuntimeException("Error communicating with Stripe", e);
+            e.printStackTrace();
+            throw new RuntimeException("Error communicating with Stripe: " + e.getMessage(), e);
         }
     }
 }

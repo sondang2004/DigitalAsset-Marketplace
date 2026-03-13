@@ -27,10 +27,13 @@ spring:
 
 # Keycloak Docker config
 keycloak:
-  server-url: ${KEYCLOAK_SERVER_URL:http://digital-asset-keycloak:8080}
+  server-url: ${KEYCLOAK_SERVER_URL:http://keycloak:8080}
   realm: ${KEYCLOAK_REALM:digital-asset}
   client-id: ${KEYCLOAK_CLIENT_ID:product-service}
   client-secret: ${KEYCLOAK_CLIENT_SECRET:product-service-secret}
+
+payment-service:
+  url: http://payment-service:8086/payment
 
 management:
   endpoints:

@@ -9,15 +9,22 @@ import com.digitalasset.payment_service.dto.external.CartItemDto;
 import com.digitalasset.payment_service.dto.external.CheckoutPayload;
 import com.digitalasset.payment_service.dto.external.ProductResponse;
 import com.digitalasset.payment_service.dto.response.ApiResponse;
+import com.digitalasset.payment_service.dto.response.LicenseKeyDto;
 import com.digitalasset.payment_service.dto.response.OrderResponse;
 import com.digitalasset.payment_service.repository.OrderRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -63,17 +70,20 @@ public class CheckoutService {
                 throw new IllegalStateException("Price mismatch for product: " + cartItem.getProductId());
             }
 
-            BigDecimal lineTotal = product.getPrice().multiply(new BigDecimal(cartItem.getQuantity().toString()));
+            BigDecimal lineTotal = product.getPrice();
             calculatedTotal = calculatedTotal.add(lineTotal);
 
             OrderItem orderItem = OrderItem.builder()
                     .productId(cartItem.getProductId())
                     .sellerId(product.getSellerId())
                     .priceAtPurchase(product.getPrice())
-                    .quantity(cartItem.getQuantity())
+                    .quantity(1)
                     .build();
 
             orderItems.add(orderItem);
+        }
+        if (orderItems.isEmpty()) {
+            throw new IllegalStateException("No selected items in cart");
         }
 
         // 3. Create PENDING Order
@@ -96,5 +106,36 @@ public class CheckoutService {
                 .totalAmount(order.getTotalAmount())
                 .createdAt(order.getCreatedAt())
                 .build();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<OrderResponse> getOrdersByUser(String userId, int page, int size, OrderStatus status) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Page<Order> orders;
+
+        if(status != null) {
+            orders = orderRepository.findByUserIdAndStatus(userId, status, pageable);
+        } else {
+            orders = orderRepository.findByUserId(userId, pageable);
+        }
+
+        return orders.map(order -> {
+            List<LicenseKeyDto> licenseDtos = order.getItems().stream()
+                    .map(OrderItem::getLicenseKey)
+                    .filter(Objects::nonNull)
+                    .map(license -> LicenseKeyDto.builder()
+                            .productId(license.getProductId())
+                            .keyString(license.getKeyString())
+                            .build())
+                    .collect(Collectors.toList());
+
+            return OrderResponse.builder()
+                    .id(order.getId())
+                    .status(order.getStatus())
+                    .totalAmount(order.getTotalAmount())
+                    .createdAt(order.getCreatedAt())
+                    .licenses(licenseDtos)
+                    .build();
+        });
     }
 }

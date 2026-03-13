@@ -11,6 +11,6 @@ import java.util.UUID;
 @FeignClient(name = "product-service", url = "${product-service.url}")
 public interface ProductServiceClient {
 
-    @GetMapping("/public/products/{id}")
+    @GetMapping("/api/v1/public/products/{id}")
     ApiResponse<ProductResponse> getProduct(@PathVariable("id") UUID id);
 }

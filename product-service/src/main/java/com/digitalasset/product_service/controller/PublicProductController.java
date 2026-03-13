@@ -2,6 +2,7 @@ package com.digitalasset.product_service.controller;
 
 import com.digitalasset.product_service.dto.request.ProductSearchRequest;
 import com.digitalasset.product_service.dto.response.ApiResponse;
+import com.digitalasset.product_service.dto.response.OwnershipResponse;
 import com.digitalasset.product_service.dto.response.ProductResponse;
 import com.digitalasset.product_service.entity.Product;
 import com.digitalasset.product_service.service.ProductService;
@@ -83,9 +84,10 @@ public class PublicProductController {
   
     @GetMapping("/{id}/ownership")
     @Operation(summary = "Check if user owns the product")
-    public ResponseEntity<com.digitalasset.product_service.dto.response.OwnershipResponse> checkOwnership(
+    public OwnershipResponse checkOwnership(
             @PathVariable UUID id,
-            @RequestParam String userId) {
-        return ResponseEntity.ok(productService.checkOwnership(id, userId));
+            @RequestParam String userId
+    ) {
+        return productService.checkOwnership(id, userId);
     }
 }

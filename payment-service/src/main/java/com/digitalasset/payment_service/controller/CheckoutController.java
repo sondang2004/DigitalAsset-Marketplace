@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -18,8 +19,10 @@ public class CheckoutController {
     private final CheckoutService checkoutService;
 
     @PostMapping
-    public ApiResponse<OrderResponse> processCheckout(@AuthenticationPrincipal Jwt jwt) {
+    public ApiResponse<OrderResponse> processCheckout(
+            @AuthenticationPrincipal Jwt jwt) {
         String userId = jwt.getSubject();
+//        String token = "Bearer " + jwt.getTokenValue();
         OrderResponse response = checkoutService.processCheckout(userId);
         return ApiResponse.<OrderResponse>builder()
                 .code(200)

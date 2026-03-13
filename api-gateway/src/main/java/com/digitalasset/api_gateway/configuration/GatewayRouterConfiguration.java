@@ -24,6 +24,14 @@ public class GatewayRouterConfiguration {
                                         .path("/cart/**")
                                         .uri("http://digital-asset-cart:8084")
                                 )
+                                .route("download-service", r -> r
+                                        .path("/download/**")
+                                        .uri("http://digital-asset-download:8085")
+                                )
+                                .route("payment-service", r -> r
+                                        .path("/payment/**")
+                                        .uri("http://digital-asset-payment:8086")
+                                )
                                 .build();
         }
 
