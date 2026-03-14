@@ -16,7 +16,7 @@ public class ProductSpecification {
             List<Predicate> predicates = new ArrayList<>();
 
             // Status is typically required for public search (e.g. APPROVED)
-            if (request.getStatus() != null && !request.getStatus().isEmpty()) {
+            if (request.getStatus() != null) {
                 predicates.add(criteriaBuilder.equal(root.get("status"), request.getStatus()));
             }
 
@@ -25,8 +25,7 @@ public class ProductSpecification {
                 String likePattern = "%" + request.getQuery().trim().toLowerCase() + "%";
                 predicates.add(criteriaBuilder.or(
                         criteriaBuilder.like(criteriaBuilder.lower(root.get("title")), likePattern),
-                        criteriaBuilder.like(criteriaBuilder.lower(root.get("description")), likePattern)
-                ));
+                        criteriaBuilder.like(criteriaBuilder.lower(root.get("description")), likePattern)));
             }
 
             // Category Filter

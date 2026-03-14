@@ -7,9 +7,12 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.UUID;
 
+import com.digitalasset.product_service.entity.FileStatus;
+
 @Repository
 public interface FileRepository extends JpaRepository<FileEntity, UUID> {
-    List<FileEntity> findByProductId(UUID productId);
-    java.util.Optional<FileEntity> findByUuid(UUID uuid);
+    List<FileEntity> findByProductIdAndStatus(UUID productId, FileStatus status);
+
+    java.util.Optional<FileEntity> findByUuidAndStatus(UUID uuid, FileStatus status);
 
 }

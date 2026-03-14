@@ -26,11 +26,20 @@ public class MinioService {
             long size,
             String contentType,
             String objectName) {
+        uploadStreamToBucket(this.bucketName, stream, size, contentType, objectName);
+    }
+
+    public void uploadStreamToBucket(
+            String targetBucket,
+            InputStream stream,
+            long size,
+            String contentType,
+            String objectName) {
 
         try {
 
             PutObjectArgs.Builder builder = PutObjectArgs.builder()
-                    .bucket(bucketName)
+                    .bucket(targetBucket)
                     .object(objectName)
                     .contentType(contentType);
 
@@ -53,15 +62,18 @@ public class MinioService {
     // PRESIGNED URL
     // =========================
     public String getPresignedUrl(String objectName) {
+        return getPresignedUrlFromBucket(this.bucketName, objectName);
+    }
+
+    public String getPresignedUrlFromBucket(String targetBucket, String objectName) {
         try {
             return minioClient.getPresignedObjectUrl(
                     GetPresignedObjectUrlArgs.builder()
                             .method(Method.GET)
-                            .bucket(bucketName)
+                            .bucket(targetBucket)
                             .object(objectName)
                             .expiry(7, TimeUnit.DAYS)
-                            .build()
-            );
+                            .build());
         } catch (Exception e) {
             throw new RuntimeException("Failed to generate presigned URL", e);
         }
@@ -71,13 +83,16 @@ public class MinioService {
     // DELETE OBJECT
     // =========================
     public void deleteObject(String objectName) {
+        deleteObjectFromBucket(this.bucketName, objectName);
+    }
+
+    public void deleteObjectFromBucket(String targetBucket, String objectName) {
         try {
             minioClient.removeObject(
                     RemoveObjectArgs.builder()
-                            .bucket(bucketName)
+                            .bucket(targetBucket)
                             .object(objectName)
-                            .build()
-            );
+                            .build());
         } catch (Exception e) {
             throw new RuntimeException("Failed to delete object", e);
         }
@@ -87,14 +102,16 @@ public class MinioService {
     // DOWNLOAD STREAM
     // =========================
     public InputStream downloadStream(String objectName) {
+        return downloadStreamFromBucket(this.bucketName, objectName);
+    }
+
+    public InputStream downloadStreamFromBucket(String targetBucket, String objectName) {
         try {
-            GetObjectResponse response =
-                    minioClient.getObject(
-                            GetObjectArgs.builder()
-                                    .bucket(bucketName)
-                                    .object(objectName)
-                                    .build()
-                    );
+            GetObjectResponse response = minioClient.getObject(
+                    GetObjectArgs.builder()
+                            .bucket(targetBucket)
+                            .object(objectName)
+                            .build());
 
             return response;
 

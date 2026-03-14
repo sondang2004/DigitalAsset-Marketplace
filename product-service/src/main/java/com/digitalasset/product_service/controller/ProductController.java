@@ -18,6 +18,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.UUID;
 
@@ -28,79 +30,82 @@ import java.util.UUID;
 @Tag(name = "Seller Product API", description = "Operations for sellers to manage their own products")
 public class ProductController {
 
-    private final ProductService productService;
-    private final ProductRepository productRepository;
+        private final ProductService productService;
+        private final ProductRepository productRepository;
 
-    @GetMapping
-    @Operation(summary = "List seller's own products")
-    public ResponseEntity<ApiResponse<Page<ProductResponse>>> listMyProducts(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size,
-            @RequestParam(defaultValue = "createdAt") String sortBy,
-            @RequestParam(defaultValue = "desc") String sortDir) {
+        @GetMapping
+        @Operation(summary = "List seller's own products")
+        public ResponseEntity<ApiResponse<Page<ProductResponse>>> listMyProducts(
+                        @RequestParam(defaultValue = "0") int page,
+                        @RequestParam(defaultValue = "10") int size,
+                        @RequestParam(defaultValue = "createdAt") String sortBy,
+                        @RequestParam(defaultValue = "desc") String sortDir,
+                        @AuthenticationPrincipal Jwt jwt) {
 
-        // Typically sellerId is extracted from JWT SecurityContext.
-        UUID sellerId = UUID.randomUUID(); // Stub UUID for now
+                UUID sellerId = UUID.fromString(jwt.getSubject());
 
-        Sort.Direction direction = sortDir.equalsIgnoreCase("asc") ? Sort.Direction.ASC : Sort.Direction.DESC;
-        Pageable pageable = PageRequest.of(page, size, Sort.by(direction, sortBy));
+                Sort.Direction direction = sortDir.equalsIgnoreCase("asc") ? Sort.Direction.ASC : Sort.Direction.DESC;
+                Pageable pageable = PageRequest.of(page, size, Sort.by(direction, sortBy));
 
-        Page<ProductResponse> responsePage = productRepository.findBySellerId(sellerId, pageable)
-                .map(ProductResponse::fromEntity);
+                Page<ProductResponse> responsePage = productRepository.findBySellerId(sellerId, pageable)
+                                .map(ProductResponse::fromEntity);
 
-        return ResponseEntity.ok(ApiResponse.<Page<ProductResponse>>builder()
-                .code(HttpStatus.OK.value())
-                .message("Success")
-                .result(responsePage)
-                .build());
-    }
-    
-    @GetMapping("/{id}")
-    @Operation(summary = "Get a product by ID")
-    public ResponseEntity<ApiResponse<ProductResponse>> getProductDetail(@PathVariable UUID id) {
-        return ResponseEntity.ok(ApiResponse.<ProductResponse>builder()
-                .code(HttpStatus.OK.value())
-                .message("Success")
-                .result(ProductResponse.fromEntity(productService.getProductById(id)))
-                .build());
-    }
+                return ResponseEntity.ok(ApiResponse.<Page<ProductResponse>>builder()
+                                .code(HttpStatus.OK.value())
+                                .message("Success")
+                                .result(responsePage)
+                                .build());
+        }
 
-    @PostMapping
-    @Operation(summary = "Create a new product")
-    public ResponseEntity<ApiResponse<ProductResponse>> createProduct(@RequestBody CreateProductRequest request) {
-        // Typically sellerId is extracted from JWT SecurityContext.
-        // For now, we stub it or the service extracts it.
-        // It's cleaner to let the Service handle the creation based on RequestDTO.
-        Product savedProduct = productService.createProduct(request, UUID.randomUUID()); // Stub UUID for now
-        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.<ProductResponse>builder()
-                .code(HttpStatus.CREATED.value())
-                .message("Product created successfully")
-                .result(ProductResponse.fromEntity(savedProduct))
-                .build());
-    }
+        @GetMapping("/{id}")
+        @Operation(summary = "Get a product by ID")
+        public ResponseEntity<ApiResponse<ProductResponse>> getProductDetail(@PathVariable UUID id) {
+                return ResponseEntity.ok(ApiResponse.<ProductResponse>builder()
+                                .code(HttpStatus.OK.value())
+                                .message("Success")
+                                .result(ProductResponse.fromEntity(productService.getProductById(id)))
+                                .build());
+        }
 
-    @PutMapping("/{id}")
-    @Operation(summary = "Update an existing product")
-    public ResponseEntity<ApiResponse<ProductResponse>> updateProduct(
-            @PathVariable UUID id,
-            @RequestBody UpdateProductRequest request) {
-        UUID sellerId = UUID.randomUUID(); // Stub UUID for now
-        Product updatedProduct = productService.updateProduct(id, sellerId, request);
-        return ResponseEntity.ok(ApiResponse.<ProductResponse>builder()
-                .code(HttpStatus.OK.value())
-                .message("Product updated successfully")
-                .result(ProductResponse.fromEntity(updatedProduct))
-                .build());
-    }
+        @PostMapping
+        @Operation(summary = "Create a new product")
+        public ResponseEntity<ApiResponse<ProductResponse>> createProduct(
+                        @RequestBody CreateProductRequest request,
+                        @AuthenticationPrincipal Jwt jwt) {
+                UUID sellerId = UUID.fromString(jwt.getSubject());
+                Product savedProduct = productService.createProduct(request, sellerId);
+                return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.<ProductResponse>builder()
+                                .code(HttpStatus.CREATED.value())
+                                .message("Product created successfully")
+                                .result(ProductResponse.fromEntity(savedProduct))
+                                .build());
+        }
 
-    @DeleteMapping("/{id}")
-    @Operation(summary = "Delete a product")
-    public ResponseEntity<ApiResponse<Void>> deleteProduct(@PathVariable UUID id) {
-        UUID sellerId = UUID.randomUUID(); // Stub UUID for now
-        productService.deleteProduct(id, sellerId);
-        return ResponseEntity.ok(ApiResponse.<Void>builder()
-                .code(HttpStatus.OK.value())
-                .message("Product deleted successfully")
-                .build());
-    }
+        @PutMapping("/{id}")
+        @Operation(summary = "Update an existing product")
+        public ResponseEntity<ApiResponse<ProductResponse>> updateProduct(
+                        @PathVariable UUID id,
+                        @RequestBody UpdateProductRequest request,
+                        @AuthenticationPrincipal Jwt jwt) {
+                UUID sellerId = UUID.fromString(jwt.getSubject());
+                Product updatedProduct = productService.updateProduct(id, sellerId, request);
+                return ResponseEntity.ok(ApiResponse.<ProductResponse>builder()
+                                .code(HttpStatus.OK.value())
+                                .message("Product updated successfully")
+                                .result(ProductResponse.fromEntity(updatedProduct))
+                                .build());
+        }
+
+        @DeleteMapping("/{id}")
+        @Operation(summary = "Delete a product")
+        public ResponseEntity<ApiResponse<Void>> deleteProduct(
+                        @PathVariable UUID id,
+                        @AuthenticationPrincipal Jwt jwt) {
+                UUID sellerId = UUID.fromString(jwt.getSubject());
+                productService.deleteProduct(id, sellerId);
+                return ResponseEntity.ok(ApiResponse.<Void>builder()
+                                .code(HttpStatus.OK.value())
+                                .message("Product deleted successfully")
+                                .build());
+        }
 }

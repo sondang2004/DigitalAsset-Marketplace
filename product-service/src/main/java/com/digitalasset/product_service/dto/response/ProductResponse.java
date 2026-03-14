@@ -1,6 +1,7 @@
 package com.digitalasset.product_service.dto.response;
 
 import com.digitalasset.product_service.entity.Product;
+import com.digitalasset.product_service.entity.ProductStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -23,7 +24,7 @@ public class ProductResponse {
     private String description;
     private BigDecimal price;
     private String demoUrl;
-    private String status;
+    private ProductStatus status;
     private Set<String> tags;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

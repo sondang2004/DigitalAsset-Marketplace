@@ -5,6 +5,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import com.digitalasset.product_service.entity.ProductStatus;
+
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
@@ -19,5 +21,5 @@ public class ProductSearchRequest {
     private BigDecimal minPrice;
     private BigDecimal maxPrice;
     private List<String> tags;
-    private String status; // defaults to APPROVED for public search
+    private ProductStatus status; // defaults to APPROVED for public search
 }

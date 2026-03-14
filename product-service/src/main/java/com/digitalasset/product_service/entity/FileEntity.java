@@ -4,9 +4,10 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 
+import com.digitalasset.product_service.entity.FileStatus;
+
 import java.time.LocalDateTime;
 import java.util.UUID;
-
 
 @Entity
 @Table(name = "product_files")
@@ -55,6 +56,26 @@ public class FileEntity {
     @Column(name = "security_status", length = 20)
     @Builder.Default
     private String securityStatus = "SCANNING"; // SCANNING, CLEAN, INFECTED
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    @Builder.Default
+    private FileStatus status = FileStatus.ACTIVE;
+
+    @Column(name = "storage_bucket", length = 50)
+    private String storageBucket;
+
+    @Column(name = "file_hash", length = 64)
+    private String fileHash; // SHA-256 checksum
+
+    @Column(name = "object_key", length = 500)
+    private String objectKey;
+
+    @Column(name = "scan_date")
+    private LocalDateTime scanDate;
+
+    @Column(name = "scan_engine", length = 50)
+    private String scanEngine;
 
     @CreationTimestamp
     @Column(name = "uploaded_at", updatable = false)

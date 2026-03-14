@@ -41,6 +41,12 @@ spring:
         jwt:
           issuer-uri: ${keycloak.server-url}/realms/${keycloak.realm}
 
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:admin}
+    password: ${RABBITMQ_PASSWORD:admin123}
+
   sql:
     init:
       platform: postgresql
@@ -90,10 +96,17 @@ minio:
   access-key: ${MINIO_ACCESS_KEY:minioadmin}
   secret-key: ${MINIO_SECRET_KEY:minioadmin123}
   bucket: ${MINIO_BUCKET:digital-assets}
+  quarantine-bucket: ${MINIO_QUARANTINE_BUCKET:digital-assets-quarantine}
+  clean-bucket: ${MINIO_CLEAN_BUCKET:digital-assets-clean}
+  preview-bucket: ${MINIO_PREVIEW_BUCKET:digital-assets-preview}
 
 app:
   jwt:
     issuer: ${keycloak.server-url}/realms/${keycloak.realm}
+  rabbitmq:
+    exchange: digital-assets-exchange
+    scan-routing-key: file.scan
+    scan-queue: file-scan-queue
 
 logging:
   level:

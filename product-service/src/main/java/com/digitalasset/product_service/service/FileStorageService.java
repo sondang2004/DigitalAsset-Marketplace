@@ -1,9 +1,12 @@
 package com.digitalasset.product_service.service;
 
 import com.digitalasset.product_service.entity.FileEntity;
+import com.digitalasset.product_service.entity.FileSecurityStatus;
+import com.digitalasset.product_service.entity.FileStatus;
 import com.digitalasset.product_service.entity.Product;
 import com.digitalasset.product_service.repository.FileRepository;
 import com.digitalasset.product_service.repository.ProductRepository;
+import com.digitalasset.product_service.service.ScanMessagePublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -14,6 +17,8 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.util.List;
 import java.util.UUID;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 
 @Service
 @RequiredArgsConstructor
@@ -22,8 +27,13 @@ public class FileStorageService {
 
     private final FileRepository fileRepository;
     private final MinioService minioService;
-    private final ImageProcessingService imageProcessingService;
+    private final FileProcessingService fileProcessingService;
     private final ProductRepository productRepository;
+    private final FileValidationService fileValidationService;
+    private final ScanMessagePublisher scanMessagePublisher;
+
+    @org.springframework.beans.factory.annotation.Value("${minio.quarantine-bucket}")
+    private String quarantineBucket;
 
     /**
      * Upload + watermark + resize + save DB
@@ -32,64 +42,38 @@ public class FileStorageService {
     public FileEntity uploadAndProcessFile(
             UUID productId,
             MultipartFile file,
-            String fileType
-    ) {
+            String fileType) {
         try {
 
             Product product = productRepository.findById(productId)
                     .orElseThrow(() -> new RuntimeException("Product not found"));
 
+            fileValidationService.validateFile(file);
+
             UUID fileUuid = UUID.randomUUID();
             String originalFilename = file.getOriginalFilename();
-            String formatName = imageProcessingService.getFormatName(originalFilename);
+            String formatName = fileProcessingService.getFormatName(originalFilename);
 
             // Read file ONCE
             byte[] fileBytes = file.getBytes();
 
-            String originalKey = "original_" + fileUuid + "_" + originalFilename;
-            String watermarkKey = "watermark_" + fileUuid + "_" + originalFilename;
-            String resizedKey = "resized_" + fileUuid + "_" + originalFilename;
+            // Calculate SHA-256 checksum
+            String fileHash = calculateSha256(fileBytes);
 
-            // ---------- Upload original ----------
-            minioService.uploadStream(
+            String objectKey = fileUuid + "/" + originalFilename;
+
+            // ---------- Upload to Quarantine ----------
+            minioService.uploadStreamToBucket(
+                    quarantineBucket,
                     new ByteArrayInputStream(fileBytes),
                     fileBytes.length,
                     file.getContentType(),
-                    originalKey
-            );
+                    objectKey);
 
-            // ---------- Watermark ----------
-            try (InputStream watermarkStream =
-                         imageProcessingService.addWatermark(
-                                 new ByteArrayInputStream(fileBytes),
-                                 formatName)) {
-
-                minioService.uploadStream(
-                        watermarkStream,
-                        -1,
-                        file.getContentType(),
-                        watermarkKey
-                );
-            }
-
-            // ---------- Resize ----------
-            try (InputStream resizedStream =
-                         imageProcessingService.resizeImage(
-                                 new ByteArrayInputStream(fileBytes),
-                                 formatName)) {
-
-                minioService.uploadStream(
-                        resizedStream,
-                        -1,
-                        file.getContentType(),
-                        resizedKey
-                );
-            }
+            // Phase 2: Do not watermark/resize yet, wait for scan
 
             // ---------- URLs ----------
-            String originalUrl = minioService.getPresignedUrl(originalKey);
-            String watermarkUrl = minioService.getPresignedUrl(watermarkKey);
-            String resizedUrl = minioService.getPresignedUrl(resizedKey);
+            String originalUrl = minioService.getPresignedUrlFromBucket(quarantineBucket, objectKey);
 
             // ---------- Save DB ----------
             FileEntity fileEntity = FileEntity.builder()
@@ -97,20 +81,45 @@ public class FileStorageService {
                     .product(product)
                     .fileType(fileType)
                     .originalFilename(originalFilename)
-                    .storedFilename(originalKey)
+                    .storedFilename(originalFilename)
+                    .objectKey(objectKey)
+                    .storageBucket(quarantineBucket)
                     .contentType(file.getContentType())
                     .fileSize((long) fileBytes.length)
+                    .fileHash(fileHash)
                     .originalFileUrl(originalUrl)
-                    .watermarkUrl(watermarkUrl)
-                    .resizedUrl(resizedUrl)
+                    .securityStatus(FileSecurityStatus.SCANNING.name())
                     .build();
 
-            return fileRepository.save(fileEntity);
+            FileEntity savedEntity = fileRepository.save(fileEntity);
+
+            // Publish Phase 4 Async Event
+            scanMessagePublisher.publishScanJob(savedEntity.getUuid());
+
+            return savedEntity;
 
         } catch (Exception e) {
             log.error("File upload failed", e);
             throw new RuntimeException("File upload process failed", e);
         }
+    }
+
+    private String calculateSha256(byte[] data) throws NoSuchAlgorithmException {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        byte[] encodedhash = digest.digest(data);
+        return bytesToHex(encodedhash);
+    }
+
+    private String bytesToHex(byte[] hash) {
+        StringBuilder hexString = new StringBuilder(2 * hash.length);
+        for (byte b : hash) {
+            String hex = Integer.toHexString(0xff & b);
+            if (hex.length() == 1) {
+                hexString.append('0');
+            }
+            hexString.append(hex);
+        }
+        return hexString.toString();
     }
 
     // =========================================================
@@ -124,7 +133,7 @@ public class FileStorageService {
 
     @Transactional(readOnly = true)
     public FileEntity getFile(UUID uuid) {
-        return fileRepository.findByUuid(uuid)
+        return fileRepository.findByUuidAndStatus(uuid, FileStatus.ACTIVE)
                 .orElseThrow(() -> new RuntimeException("File not found"));
     }
 
@@ -133,7 +142,7 @@ public class FileStorageService {
      */
     @Transactional(readOnly = true)
     public List<FileEntity> getFilesByProduct(UUID productId) {
-        return fileRepository.findByProductId(productId);
+        return fileRepository.findByProductIdAndStatus(productId, FileStatus.ACTIVE);
     }
 
     // =========================================================
@@ -162,17 +171,20 @@ public class FileStorageService {
 
         FileEntity fileEntity = getFile(uuid);
 
-        String baseName =
-                fileEntity.getStoredFilename().replace("original_", "");
+        if (fileEntity.getStorageBucket() != null && fileEntity.getObjectKey() != null) {
+            minioService.deleteObjectFromBucket(fileEntity.getStorageBucket(), fileEntity.getObjectKey());
+        }
 
-        String watermarkKey = "watermark_" + baseName;
-        String resizedKey = "resized_" + baseName;
+        // Keep backwards compatibility for old uploads
+        if (fileEntity.getStoredFilename() != null && fileEntity.getStorageBucket() == null) {
+            String baseName = fileEntity.getStoredFilename().replace("original_", "");
+            minioService.deleteObject(fileEntity.getStoredFilename());
+            minioService.deleteObject("watermark_" + baseName);
+            minioService.deleteObject("resized_" + baseName);
+        }
 
-        minioService.deleteObject(fileEntity.getStoredFilename());
-        minioService.deleteObject(watermarkKey);
-        minioService.deleteObject(resizedKey);
-
-        fileRepository.delete(fileEntity);
+        fileEntity.setStatus(FileStatus.DELETED);
+        fileRepository.save(fileEntity);
     }
 
     // =========================================================
@@ -181,5 +193,29 @@ public class FileStorageService {
 
     public InputStream downloadFile(String filename) {
         return minioService.downloadStream(filename);
+    }
+
+    // =========================================================
+    // SECURE DOWNLOAD URL
+    // =========================================================
+
+    @Transactional(readOnly = true)
+    public String getSecureDownloadUrl(UUID uuid) {
+        FileEntity fileEntity = getFile(uuid);
+
+        if (!FileSecurityStatus.CLEAN.name().equals(fileEntity.getSecurityStatus())) {
+            throw new RuntimeException("Cannot download file: Security status is " + fileEntity.getSecurityStatus());
+        }
+
+        if (fileEntity.getStorageBucket() != null && fileEntity.getObjectKey() != null) {
+            return minioService.getPresignedUrlFromBucket(fileEntity.getStorageBucket(), fileEntity.getObjectKey());
+        }
+
+        // Fallback for older uploads
+        if (fileEntity.getStoredFilename() != null) {
+            return minioService.getPresignedUrl(fileEntity.getStoredFilename());
+        }
+
+        throw new RuntimeException("File storage details are missing");
     }
 }

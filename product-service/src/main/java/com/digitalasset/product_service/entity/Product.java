@@ -15,7 +15,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "products", uniqueConstraints = {
-        @UniqueConstraint(columnNames = {"seller_id", "title"})
+        @UniqueConstraint(columnNames = { "seller_id", "title" })
 })
 @Getter
 @Setter
@@ -47,9 +47,10 @@ public class Product {
     @Column(name = "demo_url", length = 500)
     private String demoUrl;
 
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     @Builder.Default
-    private String status = "PENDING";
+    private ProductStatus status = ProductStatus.PENDING;
 
     @ElementCollection
     @CollectionTable(name = "product_tags", joinColumns = @JoinColumn(name = "product_id"))
