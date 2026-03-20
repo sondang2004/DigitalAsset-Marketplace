@@ -1,5 +1,6 @@
 package com.digitalasset.product_service.controller;
 
+import com.digitalasset.product_service.dto.response.FileResponse;
 import com.digitalasset.product_service.entity.FileEntity;
 import com.digitalasset.product_service.service.FileStorageService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -25,22 +26,23 @@ public class FileController {
 
         @PostMapping(value = "/{productId}/files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
         @Operation(summary = "Upload new file for product (does NOT delete old files)")
-        public ResponseEntity<FileEntity> uploadFile(
+        public ResponseEntity<FileResponse> uploadFile(
                         @PathVariable UUID productId,
                         @RequestParam("file") MultipartFile file,
                         @RequestParam(defaultValue = "PREVIEW") String fileType) {
-                return ResponseEntity.ok(
-                                fileStorageService.uploadAndProcessFile(productId, file, fileType));
+                FileEntity saved = fileStorageService.uploadAndProcessFile(productId, file, fileType);
+                return ResponseEntity.ok(FileResponse.fromEntity(saved));
         }
 
-        /*
-         */
         @GetMapping("/{productId}/files")
         @Operation(summary = "Get all files of a product")
-        public ResponseEntity<List<FileEntity>> getProductFiles(
+        public ResponseEntity<List<FileResponse>> getProductFiles(
                         @PathVariable UUID productId) {
-                return ResponseEntity.ok(
-                                fileStorageService.getFilesByProduct(productId));
+            List<FileEntity> files = fileStorageService.getFilesByProduct(productId);
+            List<FileResponse> response = files.stream()
+                    .map(FileResponse::fromEntity)
+                    .toList();
+                return ResponseEntity.ok(response);
         }
 
         /**
@@ -51,10 +53,11 @@ public class FileController {
          */
         @PutMapping(value = "/files/{uuid}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
         @Operation(summary = "Replace existing file")
-        public ResponseEntity<FileEntity> updateFile(
+        public ResponseEntity<FileResponse> updateFile(
                         @PathVariable UUID uuid,
                         @RequestParam("file") MultipartFile file) {
-                return ResponseEntity.ok(fileStorageService.updateFile(uuid, file));
+                FileEntity updated = fileStorageService.updateFile(uuid, file);
+                return ResponseEntity.ok(FileResponse.fromEntity(updated));
         }
 
         @GetMapping("/files/{uuid}/download")

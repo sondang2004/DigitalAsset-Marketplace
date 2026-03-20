@@ -25,6 +25,12 @@ spring:
         jwt:
           issuer-uri: ${KEYCLOAK_SERVER_URL:http://keycloak:8080}/realms/${KEYCLOAK_REALM:digital-asset}
 
+  rabbitmq:
+    host: ${RABBITMQ_HOST:rabbitmq}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:admin}
+    password: ${RABBITMQ_PASSWORD:admin123}
+
 # Keycloak Docker config
 keycloak:
   server-url: ${KEYCLOAK_SERVER_URL:http://keycloak:8080}

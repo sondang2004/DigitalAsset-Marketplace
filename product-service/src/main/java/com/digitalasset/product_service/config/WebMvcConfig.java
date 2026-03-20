@@ -14,8 +14,6 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        // Apply rate limiting specifically to file upload and update endpoints for
-        // products
         registry.addInterceptor(rateLimitInterceptor)
                 .addPathPatterns("/api/v1/seller/products/*/files", "/api/v1/seller/products/files/*");
     }

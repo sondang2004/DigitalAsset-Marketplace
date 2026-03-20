@@ -19,20 +19,23 @@ COPY product-service/src /app/product-service/src
 
 # Build the application
 RUN mvn clean package -DskipTests
-
 # ======================
 # Stage 2: Runtime
 # ======================
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:21-jre
 WORKDIR /app
 
-RUN apk add --no-cache curl
+RUN apt-get update && \
+    apt-get install -y clamav clamav-daemon && \
+    freshclam && \
+    rm -rf /var/lib/apt/lists/*
 
-RUN addgroup -S spring && adduser -S spring -G spring
+RUN apt-get update && apt-get install -y curl
+
+RUN addgroup --system spring && adduser --system spring --ingroup spring
 USER spring:spring
 
 COPY --from=builder /app/product-service/target/*.jar app.jar
-
 
 EXPOSE 8083
 
