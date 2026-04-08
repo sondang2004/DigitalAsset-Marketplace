@@ -1,4 +1,4 @@
-package com.digitalasset.product_service.service;
+package com.digitalasset.product_service.service.impl;
 
 import com.digitalasset.product_service.client.PaymentServiceClient;
 import com.digitalasset.product_service.dto.request.CreateProductRequest;
@@ -13,6 +13,8 @@ import com.digitalasset.product_service.entity.ReviewLog;
 import com.digitalasset.product_service.repository.CategoryRepository;
 import com.digitalasset.product_service.repository.ProductRepository;
 import com.digitalasset.product_service.repository.ReviewLogRepository;
+import com.digitalasset.product_service.service.MinioService;
+import com.digitalasset.product_service.service.ProductService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;

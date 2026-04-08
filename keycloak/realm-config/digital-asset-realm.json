@@ -49,7 +49,7 @@
       "publicClient": true,
       "protocol": "openid-connect",
 
-      "redirectUris": ["http://localhost:3000/*"],
+      "redirectUris": ["http://localhost:5173/*"],
       "webOrigins": ["http://localhost:3000"],
 
       "standardFlowEnabled": true,

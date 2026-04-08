@@ -1,4 +1,4 @@
-package com.digitalasset.product_service.service;
+package com.digitalasset.product_service.service.impl;
 
 import com.digitalasset.product_service.dto.request.CategoryRequest;
 import com.digitalasset.product_service.dto.response.CategoryResponse;
@@ -6,12 +6,15 @@ import com.digitalasset.product_service.entity.Category;
 import com.digitalasset.product_service.exception.AppException;
 import com.digitalasset.product_service.exception.ErrorCode;
 import com.digitalasset.product_service.repository.CategoryRepository;
+import com.digitalasset.product_service.service.CategoryService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -25,10 +28,29 @@ public class CategoryServiceImpl implements CategoryService {
     @Override
     @Transactional(readOnly = true)
     public List<CategoryResponse> getAllCategories() {
-        return categoryRepository.findAll().stream()
+        List<Category> categories = categoryRepository.findAll();
+
+        // convert hết sang response
+        Map<UUID, CategoryResponse> map = categories.stream()
                 .map(CategoryResponse::fromEntity)
-                .collect(Collectors.toList());
+                .collect(Collectors.toMap(CategoryResponse::getId, c -> c));
+
+        List<CategoryResponse> roots = new ArrayList<>();
+
+        for (CategoryResponse category : map.values()) {
+            if (category.getParentId() == null) {
+                roots.add(category); // root node
+            } else {
+                CategoryResponse parent = map.get(category.getParentId());
+                if (parent != null) {
+                    parent.getChildren().add(category); // 👈 add vào children
+                }
+            }
+        }
+
+        return roots;
     }
+
 
     @Override
     @Transactional(readOnly = true)

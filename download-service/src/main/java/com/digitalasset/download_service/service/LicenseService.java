@@ -1,8 +1,7 @@
 package com.digitalasset.download_service.service;
 
-import com.digitalasset.download_service.client.OrderServiceClient;
-import com.digitalasset.download_service.dto.response.ApiResponse;
-import com.digitalasset.download_service.repository.RevokedLicenseRepository;
+import com.digitalasset.download_service.client.ProductServiceClient;
+import com.digitalasset.download_service.dto.response.LicenseValidationResponse;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
@@ -11,38 +10,17 @@ import java.util.UUID;
 @Service
 public class LicenseService {
 
-    private final OrderServiceClient orderServiceClient;
-    private final RevokedLicenseRepository revokedLicenseRepository;
+    private final ProductServiceClient productServiceClient;
 
-    public LicenseService(OrderServiceClient orderServiceClient, RevokedLicenseRepository revokedLicenseRepository) {
-        this.orderServiceClient = orderServiceClient;
-        this.revokedLicenseRepository = revokedLicenseRepository;
+    public LicenseService(ProductServiceClient productServiceClient) {
+        this.productServiceClient = productServiceClient;
     }
 
     /**
-     * Evaluates ownership through external Order Service.
+     * Evaluates ownership and limits through Product Service.
      */
-    public Mono<Boolean> verifyOwnership(UUID userId, UUID productId) {
-        return Mono.fromCallable(() -> orderServiceClient.checkOwnership(userId, productId))
-                .map(ApiResponse::getResult)
-                .onErrorReturn(false);
-    }
-
-    /**
-     * Checks if the specific license ID has been formally revoked in the local
-     * database.
-     */
-    public Mono<Boolean> isLicenseRevoked(UUID licenseId) {
-        return revokedLicenseRepository.existsById(licenseId);
-    }
-
-    /**
-     * Fetches the raw license string from external Order Service.
-     */
-    public Mono<String> getLicenseKey(UUID userId, UUID productId) {
-        return Mono.fromCallable(() -> orderServiceClient.getLicenseKey(productId, userId))
-                .filter(ApiResponse::isSuccess) // Make sure to implement isSuccess if not there, or check code
-                .map(ApiResponse::getResult)
-                .switchIfEmpty(Mono.error(new RuntimeException("License not found or access denied")));
+    public Mono<LicenseValidationResponse> validateLicense(UUID userId, UUID productId) {
+        return Mono.fromCallable(() -> productServiceClient.validateLicense(userId, productId))
+                .onErrorMap(e -> new RuntimeException("License verification failed: " + e.getMessage()));
     }
 }

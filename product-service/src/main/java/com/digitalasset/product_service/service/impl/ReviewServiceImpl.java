@@ -1,4 +1,4 @@
-package com.digitalasset.product_service.service;
+package com.digitalasset.product_service.service.impl;
 
 import com.digitalasset.product_service.client.PaymentServiceClient;
 import com.digitalasset.product_service.dto.request.CreateReviewRequest;
@@ -6,6 +6,7 @@ import com.digitalasset.product_service.dto.response.RatingSummaryResponse;
 import com.digitalasset.product_service.entity.Review;
 import com.digitalasset.product_service.repository.ProductRepository;
 import com.digitalasset.product_service.repository.ReviewRepository;
+import com.digitalasset.product_service.service.ReviewService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

@@ -26,12 +26,20 @@ public class AES256EncryptionUtil {
      * This utility assumes the first 12 bytes of the InputStream are the IV.
      */
     public InputStream decryptStream(InputStream encryptedStream) throws Exception {
+        return decryptStreamWithKey(encryptedStream, this.encryptionKey);
+    }
+
+    public InputStream decryptStreamWithKey(InputStream encryptedStream, String plainKey) throws Exception {
         byte[] iv = new byte[12];
         if (encryptedStream.read(iv) != 12) {
             throw new IllegalArgumentException("Invalid encrypted stream format (Missing IV)"); // NOSONAR
         }
 
-        SecretKeySpec keySpec = new SecretKeySpec(encryptionKey.getBytes(StandardCharsets.UTF_8), "AES");
+        // If plainKey is longer than needed or base64 encoded, handle generically.
+        // We assume 32-byte (256-bit) raw string or similar here based on KeyGen.
+        byte[] keyBytes = java.util.Base64.getDecoder().decode(plainKey);
+        
+        SecretKeySpec keySpec = new SecretKeySpec(keyBytes, "AES");
         GCMParameterSpec gcmSpec = new GCMParameterSpec(GCM_TAG_LENGTH, iv);
 
         Cipher cipher = Cipher.getInstance(ALGORITHM);

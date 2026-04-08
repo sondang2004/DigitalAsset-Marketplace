@@ -71,6 +71,9 @@ public class FileEntity {
     @Column(name = "file_hash", length = 64)
     private String fileHash; // SHA-256 checksum
 
+    @Column(name = "encrypted_asset_key", length = 500)
+    private String encryptedAssetKey; // KMS encrypted AES key for this specific file
+
     @Column(name = "object_key", length = 500)
     private String objectKey;
 

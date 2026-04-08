@@ -246,7 +246,7 @@ services:
 
       USER_SERVICE_URL: http://user-service:8082/user
       PRODUCT_SERVICE_URL: http://product-service:8083/product
-      ORDER_SERVICE_URL: http://cart-service:8084/cart
+      ORDER_SERVICE_URL: htt  p://cart-service:8084/cart
 
     depends_on:
       postgres:
@@ -268,7 +268,7 @@ services:
       retries: 3
 
   payment-service:
-    build:
+    build:  
       context: .
       dockerfile: payment-service/Dockerfile
     container_name: digital-asset-payment

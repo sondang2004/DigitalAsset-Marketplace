@@ -29,14 +29,17 @@ public class FraudDetectionService {
     public Mono<Double> evaluateRisk(UUID userId, String ipAddress, String deviceFingerprint) {
         String ipVelocityKey = "fraud:ip_velocity:" + userId.toString();
         String deviceVelocityKey = "fraud:device_velocity:" + userId.toString();
+        String freqKey = "fraud:download_freq:" + userId.toString();
 
         return Mono.zip(
                 trackAndCountMetrics(ipVelocityKey, ipAddress),
-                trackAndCountMetrics(deviceVelocityKey, deviceFingerprint)).map(tuple -> {
+                trackAndCountMetrics(deviceVelocityKey, deviceFingerprint),
+                trackFrequency(freqKey)).map(tuple -> {
                     long uniqueIps = tuple.getT1();
                     long uniqueDevices = tuple.getT2();
+                    long frequency = tuple.getT3();
 
-                    return calculateRiskScore(uniqueIps, uniqueDevices);
+                    return calculateRiskScore(uniqueIps, uniqueDevices, frequency);
                 });
     }
 
@@ -46,7 +49,17 @@ public class FraudDetectionService {
                 .then(redisTemplate.opsForSet().size(key));
     }
 
-    private double calculateRiskScore(long uniqueIps, long uniqueDevices) {
+    private Mono<Long> trackFrequency(String key) {
+        return redisTemplate.opsForValue().increment(key)
+                .flatMap(count -> {
+                    if (count == 1) {
+                        return redisTemplate.expire(key, Duration.ofHours(1)).thenReturn(count);
+                    }
+                    return Mono.just(count);
+                });
+    }
+
+    private double calculateRiskScore(long uniqueIps, long uniqueDevices, long frequency) {
         double score = 0.0;
 
         // IP Velocity rules
@@ -61,6 +74,12 @@ public class FraudDetectionService {
         if (uniqueDevices > 5)
             score += 0.5;
         else if (uniqueDevices > 2)
+            score += 0.3;
+
+        // Frequency rules
+        if (frequency > 50)
+            score += 0.5;
+        else if (frequency > 20)
             score += 0.3;
 
         return Math.min(score, 1.0);
