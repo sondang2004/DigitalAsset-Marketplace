@@ -1,48 +1,80 @@
 package com.digitalasset.download_service.service;
 
-import com.digitalasset.download_service.client.OrderServiceClient;
+import com.digitalasset.download_service.client.PaymentServiceClient;
 import com.digitalasset.download_service.dto.response.ApiResponse;
-import com.digitalasset.download_service.repository.RevokedLicenseRepository;
+import com.digitalasset.download_service.entity.DownloadLimit;
+import com.digitalasset.download_service.repository.DownloadLimitRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
+import java.time.LocalDateTime;
 import java.util.UUID;
 
+@Slf4j
 @Service
+@RequiredArgsConstructor
 public class LicenseService {
 
-    private final OrderServiceClient orderServiceClient;
-    private final RevokedLicenseRepository revokedLicenseRepository;
+    private final PaymentServiceClient paymentServiceClient;
+    private final DownloadLimitRepository downloadLimitRepository;
 
-    public LicenseService(OrderServiceClient orderServiceClient, RevokedLicenseRepository revokedLicenseRepository) {
-        this.orderServiceClient = orderServiceClient;
-        this.revokedLicenseRepository = revokedLicenseRepository;
+    private static final int MAX_DOWNLOADS_PER_LICENSE = 5;
+
+    /**
+     * Kiểm tra ownership và download limits
+     * @return Mono<Boolean> true nếu hợp lệ, false nếu không
+     */
+    public Mono<Boolean> validateLicense(UUID userId, UUID productId) {
+        log.info("Validating license for user: {}, product: {}", userId, productId);
+
+        return checkOwnership(userId, productId)
+                .flatMap(owned -> {
+                    if (!owned) {
+                        log.warn("User {} does not own product {}", userId, productId);
+                        return Mono.just(false);
+                    }
+                    return checkDownloadLimit(userId, productId);
+                });
     }
 
     /**
-     * Evaluates ownership through external Order Service.
+     * Kiểm tra ownership qua payment-service
      */
-    public Mono<Boolean> verifyOwnership(UUID userId, UUID productId) {
-        return Mono.fromCallable(() -> orderServiceClient.checkOwnership(userId, productId))
-                .map(ApiResponse::getResult)
-                .onErrorReturn(false);
+    private Mono<Boolean> checkOwnership(UUID userId, UUID productId) {
+        return Mono.fromCallable(() -> {
+            ApiResponse<Boolean> response = paymentServiceClient.checkOwnership(productId);
+            boolean owned = response != null && response.isSuccess() && Boolean.TRUE.equals(response.getResult());
+            log.debug("Ownership check for user {} product {}: {}", userId, productId, owned);
+            return owned;
+        }).onErrorReturn(false);
     }
 
     /**
-     * Checks if the specific license ID has been formally revoked in the local
-     * database.
+     * Kiểm tra và cập nhật download limit
      */
-    public Mono<Boolean> isLicenseRevoked(UUID licenseId) {
-        return revokedLicenseRepository.existsById(licenseId);
-    }
+    private Mono<Boolean> checkDownloadLimit(UUID userId, UUID productId) {
+        return downloadLimitRepository.findByUserIdAndProductId(userId, productId)
+                .defaultIfEmpty(DownloadLimit.builder()
+                        .userId(userId)
+                        .productId(productId)
+                        .downloadCount(0)
+                        .build())
+                .flatMap(limit -> {
+                    if (limit.getDownloadCount() >= MAX_DOWNLOADS_PER_LICENSE) {
+                        log.warn("User {} exceeded download limit ({}/{}) for product {}",
+                                userId, limit.getDownloadCount(), MAX_DOWNLOADS_PER_LICENSE, productId);
+                        return Mono.just(false);
+                    }
 
-    /**
-     * Fetches the raw license string from external Order Service.
-     */
-    public Mono<String> getLicenseKey(UUID userId, UUID productId) {
-        return Mono.fromCallable(() -> orderServiceClient.getLicenseKey(productId, userId))
-                .filter(ApiResponse::isSuccess) // Make sure to implement isSuccess if not there, or check code
-                .map(ApiResponse::getResult)
-                .switchIfEmpty(Mono.error(new RuntimeException("License not found or access denied")));
+                    log.info("User {} download {}/{} for product {}",
+                            userId, limit.getDownloadCount() + 1, MAX_DOWNLOADS_PER_LICENSE, productId);
+
+                    limit.setDownloadCount(limit.getDownloadCount() + 1);
+                    limit.setLastDownloadTime(LocalDateTime.now());
+                    return downloadLimitRepository.save(limit)
+                            .thenReturn(true);
+                });
     }
 }

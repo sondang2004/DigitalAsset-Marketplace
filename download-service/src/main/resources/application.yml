@@ -4,11 +4,12 @@ server:
 spring:
   webflux:
     base-path: /download
+
   application:
     name: download-service
 
   r2dbc:
-    url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:download_db}
+    url: r2dbc:postgresql://${DB_HOST:postgres}:${DB_PORT:5432}/${DB_NAME:download_db}
     username: ${DB_USER:download_user}
     password: ${DB_PASSWORD:download123}
     pool:
@@ -22,7 +23,7 @@ spring:
 
   data:
     redis:
-      host: ${REDIS_HOST:localhost}
+      host: ${REDIS_HOST:redis}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
 
@@ -32,7 +33,6 @@ spring:
         jwt:
           issuer-uri: ${keycloak.server-url}/realms/${keycloak.realm}
 
-  # Spring Cloud OpenFeign
   cloud:
     openfeign:
       client:
@@ -41,39 +41,43 @@ spring:
             connectTimeout: 5000
             readTimeout: 5000
 
+# MinIO Configuration (Docker)
 minio:
-  url: ${MINIO_URL:http://localhost:9000}
+  url: ${MINIO_URL:http://minio:9000}
   access-key: ${MINIO_ACCESS_KEY:minioadmin}
   secret-key: ${MINIO_SECRET_KEY:minioadmin}
-  bucket: ${MINIO_BUCKET:digital-assets}
+#  bucket: ${MINIO_BUCKET:digital-assets}
 
+# Keycloak Configuration (Docker)
 keycloak:
-  server-url: ${KEYCLOAK_URL:http://localhost:8081}
+  server-url: ${KEYCLOAK_SERVER_URL:http://keycloak:8080}
   realm: ${KEYCLOAK_REALM:digital-asset}
-  client-id: ${KEYCLOAK_CLIENT:auth-service}
-  client-secret: ${KEYCLOAK_SECRET:auth-service-secret}
+  client-id: ${KEYCLOAK_CLIENT_ID:auth-service}
+  client-secret: ${KEYCLOAK_CLIENT_SECRET:auth-service-secret}
 
+# Internal Microservice URLs
 services:
   user:
-    url: ${USER_SERVICE_URL:http://localhost:8082/user}
+    url: ${USER_SERVICE_URL:http://user-service:8082/user}
   product:
-    url: ${PRODUCT_SERVICE_URL:http://localhost:8083/product}
-  order:
-    url: ${ORDER_SERVICE_URL:http://localhost:8084/cart} # Mapping to cart-service as per architecture
+    url: ${PRODUCT_SERVICE_URL:http://product-service:8083/product}
+  payment:
+    url: ${PAYMENT_SERVICE_URL:http://payment-service:8086/payment}
 
 app:
   jwt:
     issuer: ${keycloak.server-url}/realms/${keycloak.realm}
+
   security:
     encryption-key: ${ENCRYPTION_KEY:00000000000000000000000000000000}
     signed-url-secret: ${URL_SECRET:this-is-a-very-secret-key-for-hmac-sha256}
 
 logging:
   level:
-    com.digitalasset.download_service: DEBUG
+    com.digitalasset.download_service: INFO
     org.springframework.security: INFO
-    org.springframework.r2dbc: DEBUG
-    io.r2dbc.postgresql: DEBUG
+    org.springframework.r2dbc: WARN
+    io.r2dbc.postgresql: WARN
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
 
@@ -87,24 +91,9 @@ management:
       show-details: always
 
 springdoc:
-  api-docs:
-    enabled: true
-    path: /v3/api-docs
   swagger-ui:
-    path: /swagger-ui.html
     enabled: true
-    operations-sorter: method
-    tags-sorter: alpha
-    try-it-out-enabled: true
-    filter: true
-  show-actuator: true
-  default-produces-media-type: application/json
-  default-consumes-media-type: application/json
-  packages-to-scan: com.digitalasset.download_service.controller
-  paths-to-match: /api/**
-
-swagger:
-  enabled: true
-  title: "Download Service API"
-  description: "Download Management Service"
-  version: "1.0.0"
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs
+    enabled: true

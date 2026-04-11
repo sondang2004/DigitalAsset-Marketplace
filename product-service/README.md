@@ -1,231 +1,426 @@
 # Product Service
 
-The `product-service` is a core microservice in the Digital Asset Management marketplace. It manages the complete lifecycle of digital products, including creation, secure multi-stage file uploads, asynchronous security scanning, administrative review, and public catalog search.
+The `product-service` is a core microservice in the Digital Asset Management marketplace. It manages the complete lifecycle of digital products, including creation, secure multi-stage file uploads (PREVIEW and SOURCE), asynchronous security scanning, administrative review, and public catalog search.
+
+
 
 ## Overview
 
-This service implements a production-grade secure digital asset pipeline. It enforces a strict workflow where assets are validated, quarantined, scanned for viruses, and transformed before being available for secure download.
+This service implements a production-grade secure digital asset pipeline. It enforces a strict workflow where assets are validated, quarantined, scanned for viruses, transformed (watermark/thumbnail for previews), and stored in appropriate buckets before being available for secure download. The service strictly differentiates between **PREVIEW files** (public, watermarked) and **SOURCE files** (private, original, only for buyers who purchased).
 
+## Architecture
+
+### System Context Diagram
+
+```mermaid
+graph TB
+    subgraph "External Systems"
+        KC[Keycloak<br/>Identity Provider]
+        PS[Payment Service<br/>Ownership Check]
+    end
+    
+    subgraph "Product Service"
+        API[API Layer<br/>REST Controllers]
+        SVC[Service Layer<br/>Business Logic]
+        WRK[ScanWorker<br/>Async Processor]
+        REP[Repository Layer<br/>Data Access]
+    end
+    
+    subgraph "Infrastructure"
+        PG[(PostgreSQL<br/>Product Database)]
+        MQ[RabbitMQ<br/>Message Queue]
+        MN[MinIO<br/>Object Storage]
+        CL[ClamAV<br/>Antivirus]
+    end
+    
+    subgraph "Clients"
+        WEB[Web Browser]
+        MOB[Mobile App]
+        SEL[Seller Dashboard]
+        ADM[Admin Panel]
+    end
+    
+    WEB --> API
+    MOB --> API
+    SEL --> API
+    ADM --> API
+    
+    API --> KC
+    API --> SVC
+    SVC --> REP
+    SVC --> PS
+    REP --> PG
+    
+    SVC --> MQ
+    MQ --> WRK
+    WRK --> CL
+    WRK --> MN
+    SVC --> MN
+```
 ## Key Features
 
-- **Secure Upload Pipeline**: Multi-bucket strategy (Quarantine, Clean, Preview) to isolate unverified files.
-- **Deep File Validation**: Uses **Apache Tika** for robust MIME type detection and magic byte verification.
-- **Async Antivirus Scanning**: Integrates with **ClamAV** via RabbitMQ async workers.
-- **Asset Processing**: Automatic thumbnail and watermark generation using **Thumbnailator**.
-- **File Integrity**: SHA-256 checksum generation and verification for every upload.
-- **Rate Limiting**: IP-based rate limiting for upload endpoints using **Bucket4j**.
-- **Secure Downloads**: Restricted access via time-limited presigned URLs.
+- **Secure Upload Pipeline**: Multi-bucket strategy (Quarantine, Clean, Preview, Source) to isolate unverified files
+- **Deep File Validation**: Uses **Apache Tika** for robust MIME type detection and magic byte verification
+- **Async Antivirus Scanning**: Integrates with **ClamAV** via RabbitMQ async workers
+- **Dual File Type Support**: Differentiates between PREVIEW (watermarked, public) and SOURCE (original, private) files
+- **Asset Processing**: Automatic thumbnail (300x300) and watermark generation for PREVIEW files
+- **Video Processing**: FFmpeg integration for video thumbnail extraction and watermarking
+- **File Integrity**: SHA-256 checksum generation for every upload
+- **Ownership Verification**: Integrates with Payment Service to verify purchases
+- **Buyer Download Portal**: Dedicated API with time-limited presigned URLs (24h)
+- **Rate Limiting**: IP-based rate limiting for upload endpoints
+- **Secure Downloads**: Restricted access via presigned URLs with ownership validation
+
+## File Types & Storage Strategy
+
+| File Type | Purpose | Storage Bucket | Access | Processing |
+|-----------|---------|----------------|--------|------------|
+| **PREVIEW** | Display on UI (watermarked) | `digital-assets-preview` | PUBLIC | Watermark + Thumbnail |
+| **SOURCE** | Original file for buyers | `digital-assets-source` | PRIVATE (24h URL) | None |
+
+### Upload Endpoints
+
+| Method | Endpoint | File Type | Allowed Formats |
+|--------|----------|-----------|-----------------|
+| POST | `/api/v1/seller/products/{id}/files` | PREVIEW | image/png, image/jpeg, video/mp4 |
+| POST | `/api/v1/seller/products/{id}/source` | SOURCE | application/zip, application/pdf |
 
 ## Tech Stack
 
-*   **Language:** Java 21
-*   **Framework:** Spring Boot 4.0.1
-*   **Messaging:** RabbitMQ (Scan Jobs)
-*   **Database:** PostgreSQL (`product_db`)
-*   **Object Storage:** MinIO (S3 Compatible)
-*   **Security:** Keycloak (OAuth2 Resource Server with JWT)
-*   **Validation:** Apache Tika
-*   **Image Processing:** Thumbnailator
-*   **Documentation:** Springdoc OpenAPI (Swagger UI)
-
-## Service Architecture & Documentation
-
-For a deep dive into the internal flows, class-by-class explanations, and detailed API execution flows, please refer to the:
-👉 **[Full Technical Documentation](C:\Users\Win10\.gemini\antigravity\brain\622c01bc-10a3-44ee-99fa-35c7c19a4b72\product_service_docs.md)**
-
----
+| Category | Technology | Purpose                           |
+|----------|------------|-----------------------------------|
+| Language | Java 21 | Programming language              |
+| Framework | Spring Boot 4.0.1 | Application framework             |
+| Security | Spring Security + OAuth2 + Keycloak | Authentication via Keycloak JWT   |
+| ORM | Spring Data JPA | Database operations               |
+| Database | PostgreSQL | Relational database (product_db)  |
+| Storage | MinIO (S3-compatible) | Object storage (S3-compatible)    |
+| Messaging | RabbitMQ | Message queue for async scan jobs |
+| Antivirus | ClamAV | File virus scanning |
+| Video | FFmpeg | Video thumbnail extraction |
+| Image | Thumbnailator | Image resizing and watermarking |
+| MIME Detection | Apache Tika | MIME type detection |
+| Client | OpenFeign | REST client for Payment Service |
+| Rate Limit | Bucket4j | Rate limiting for uploads |
+| API Docs | Springdoc OpenAPI | API documentation (Swagger UI) |
 
 ## API Design & Roles
 
-The API is strictly segregated by roles:
-
 ### 1. Public API (`/api/v1/public/products`)
-*No authentication required.*
-* Browsing and searching APPROVED products.
-* Product ownership verification support for internal services.
+*No authentication required*
+- Browse and search APPROVED products
+- View preview files (watermarked)
+- Product ownership verification
 
 ### 2. Seller API (`/api/v1/seller/products`)
-*Requires `SELLER` role.*
-* Create, Update, Delete products.
-* Secure multi-stage file uploads.
-* Management of product files and metadata.
+*Requires `SELLER` role*
+- Create, Update, Delete products
+- Upload PREVIEW files (image/video only)
+- Upload SOURCE files (zip, pdf)
+- Generate secure download URLs
 
-### 3. Admin API (`/api/v1/admin/products`)
-*Requires `ADMIN` role.*
-* Approval/Rejection workflow for pending products.
-* Audit logging of security and review events.
+### 3. User API (`/api/v1/user/products`)
+*Requires `BUYER` role*
+- Access source files of purchased products
+- Automatic ownership verification with Payment Service
+- Generate 24-hour presigned download URLs
+
+### 4. Admin API (`/api/v1/admin/products`)
+*Requires `ADMIN` role*
+- Approval/Rejection workflow
+- Audit logging
+- Category management
+
+## API Endpoints
+
+### Public APIs (No Auth)
+
+| Method | Endpoint                              | Description                        |
+|--------|---------------------------------------|------------------------------------|
+| GET | `/api/v1/public/products`             | Search and filter approved products |
+| GET | `/api/v1/public/products/{id}`        | Get product details                |
+| GET | `/api/v1/public/products/{id}/preview` | Get public preview files           |
+| GET | `/api/v1/public/products/popular`     | Get popular products               |
+| GET | `/api/v1/categories`                  | List all categories                |
+| GET | `/api/v1/categories/{id}`             | Get category by ID               |
+
+### Seller APIs (`SELLER` role)
+
+| Method | Endpoint | Description        |
+|--------|----------|--------------------|
+| POST   | `/api/v1/seller/products` | Create new product |
+| PUT    | `/api/v1/seller/products/{id}` | Update product     |
+| DELETE | `/api/v1/seller/products/{id}` | Delete product     |
+| GET    | `/api/v1/seller/products` | List my products   |
+| GET    | `/api/v1/seller/products/{id}` | Get product detail |
+| POST   | `/api/v1/seller/products/{id}/files` | Upload PREVIEW     |
+| POST   | `/api/v1/seller/products/{id}/source` | Upload SOURCE      |
+| PUT    | `/api/v1/seller/products/files/{uuid}` | Update existing file     |
+| GET    | `/api/v1/seller/products/{id}/files` | Get all files of product   |
+| GET    | `/api/v1/seller/products/files/{uuid}/download` | Get download URL   |
+
+### User APIs (`BUYER` role)
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/v1/user/products/{id}/files/source` | Get download URLs |
+
+### Admin APIs (`ADMIN` role)
+
+| Method | Endpoint | Description     |
+|--------|----------|-----------------|
+| GET    | `/api/v1/admin/products/pending` | List pending    |
+| POST   | `/api/v1/admin/products/{id}/approve` | Approve         |
+| POST   | `/api/v1/admin/products/{id}/reject` | Reject          |
+| POST   | `/api/v1/categories` | Create category |
+| PUT    | `/api/v1/categories/{id}` | Update category |
+| DELETE | `/api/v1/categories/{id}` | Delete category |
+
+## Database Structure
+
+### products table
+
+| Column | Type  | Description                                 |
+|------|-------|---------------------------------------------|
+| id   | UUID  | Primary key                                 |
+| seller_id | UUID  | Owner ID                                    |
+| category_id | UUID  | Foreign key to categories                   |
+| title | VARCHAR(200) | Product title                               |
+| description | TEXT  | Product description                         |
+| price | DECIMAL(12,2) | Product price                               |
+| demo_url | VARCHAR(500) | Demo video URL                              |
+| status | VARCHAR(20) | 	PENDING/APPROVED/REJECTED/SUSPENDED/DELETED |
+| tags | Set<String> | Product tags (max 10)                       |
+| version | BIGINT  | 	Optimistic locking version                 |
+| created_at | TIMESTAMP | Creation timestamp                          |
+| updated_at | TIMESTAMP | Last update timestamp                       |
+| approved_at | TIMESTAMP | Approval timestamp                          |
+| approved_by | UUID | Admin ID who approved                       |
 
 ---
 
-## Secure Storage Workflow
+### product_files table
 
-1.  **Upload**: File is validated by Tika and uploaded to the `quarantine` bucket.
-2.  **Queue**: A scan job is published to RabbitMQ.
-3.  **Scan**: `ScanWorker` picks up the job and scans the file using ClamAV.
-4.  **Promote**: Clean files are moved to the `clean` bucket.
-5.  **Transform**: Original images trigger thumbnail and watermark generation in the `preview` bucket.
-6.  **Download**: Secure download URLs are generated only for files in `CLEAN` status.
+| Column | Type          | Description |
+|--------|---------------|-------------|
+| id | UUID          | Primary key |
+| uuid | UUID          | Public identifier |
+| product_id | UUID          | Foreign key |
+| file_type | VARCHAR(20)   | PREVIEW/SOURCE |
+| original_filename | VARCHAR(255)  | Original file name from upload |
+| storage_bucket | VARCHAR(255)  | Generated storage name |
+| object_key | VARCHAR(500)  | MinIO key |
+| security_status | VARCHAR(20)   | SCANNING/CLEAN/INFECTED |
+| watermark_url | VARCHAR(1000) | Watermarked URL |
+| resized_url | VARCHAR(1000) | Thumbnail URL |
 
-## Local Configuration
+---
 
-The service requires the following environment variables (normally provided via Docker Compose):
+### categories table
+
+| Column | Type | Description |
+|--------|------|-------------|
+| id | UUID | Primary key |
+| name | VARCHAR(100) | Category name (unique) |
+| parent_id | UUID | Self-referential foreign key (for hierarchical categories) |
+
+---
+
+### file_scan_log table
+
+| Column | Type | Description |
+|--------|------|-------------|
+| id | UUID | Primary key |
+| file_uuid | UUID | Reference to product file |
+| scan_engine | VARCHAR(50) | Scan engine (e.g., ClamAV) |
+| previous_status | VARCHAR(20) | Status before scan |
+| new_status | VARCHAR(20) | Status after scan |
+| details | TEXT | Scan details or error messages |
+| created_at | TIMESTAMP | Log timestamp |
+
+---
+
+## MinIO Buckets
+
+| Bucket | Access | Purpose |
+|--------|--------|---------|
+| `digital-assets-quarantine` | PRIVATE | Files awaiting scan |
+| `digital-assets-clean` | PRIVATE | Intermediate storage |
+| `digital-assets-preview` | PUBLIC | Watermarked previews |
+| `digital-assets-source` | PRIVATE | Original source files |
+
+## Environment Variables
 
 ```yaml
+# Database
 DB_HOST: postgres
+DB_PORT: 5433
+DB_NAME: product_db
 DB_USER: product_user
 DB_PASSWORD: product123
-RABBITMQ_HOST: rabbitmq
+
+# MinIO
 MINIO_URL: http://minio:9000
+MINIO_EXTERNAL_URL: http://localhost:9000
 MINIO_ACCESS_KEY: minioadmin
 MINIO_SECRET_KEY: minioadmin123
 MINIO_QUARANTINE_BUCKET: digital-assets-quarantine
 MINIO_CLEAN_BUCKET: digital-assets-clean
 MINIO_PREVIEW_BUCKET: digital-assets-preview
+MINIO_SOURCE_BUCKET: digital-assets-source
+
+# RabbitMQ
+RABBITMQ_HOST: rabbitmq
+RABBITMQ_PORT: 5672
+RABBITMQ_USER: admin
+RABBITMQ_PASSWORD: admin123
+
+# Keycloak
+KEYCLOAK_SERVER_URL: http://keycloak:8080
+KEYCLOAK_REALM: digital-asset
+
+# External Services
+PAYMENT_SERVICE_URL: http://payment-service:8086/payment
+
+# FFmpeg
+ffmpeg.path: C:\\ffmpeg\\bin\\ffmpeg.exe
+ffmpeg.timeout: 60
 ```
-Technical Documentation: Product Service
-1. SERVICE OVERVIEW
-Purpose
-The product-service is a core microservice in the Digital Asset Management system. It is responsible for managing the lifecycle of digital products, including their metadata, categorization, reviews, and the secure handling of associated digital assets (files).
+## Local Development Setup
+### Prerequisites
+- Docker & Docker Compose
+- PostgreSQL 15+
+- MinIO
+- RabbitMQ
+- Keycloak
+- ClamAV
+- FFmpeg (for video processing)
 
-Role in Architecture
-As the primary service for product management, it acts as the source of truth for available products and handles the complex workflow of asset ingestion, validation, security scanning, and transformation.
+### Create MinIO Buckets
+```bash
+# Create buckets
+docker exec minio mc mb myminio/digital-assets-quarantine
+docker exec minio mc mb myminio/digital-assets-clean
+docker exec minio mc mb myminio/digital-assets-preview
+docker exec minio mc mb myminio/digital-assets-source
 
-Interactions
-User Backend Service: For user profile and identity verification (indirectly via JWT).
-Payment Service: For checking ownership or processing transactions (via Feign Client).
-API Gateway: Routing requests and potentially handling initial security.
-External Dependencies
-PostgreSQL: Relational database for persistent storage (Products, Categories, Files, Logs).
-MinIO: Object storage for digital assets, using a multi-bucket strategy (Quarantine, Clean, Preview).
-RabbitMQ: Messaging broker for asynchronous file scanning and processing.
-Keycloak: Identity and Access Management for JWT issuance and role verification.
-ClamAV: Antivirus engine for scanning uploaded files.
-High-Level Architecture
-The service follows a standard Layered Architecture:
+# Set public policy for preview bucket
+docker exec minio mc policy set download myminio/digital-assets-preview
 
-Web Layer: REST Controllers handling HTTP requests.
-Service Layer: Core business logic and external integrations.
-Persistence Layer: Spring Data JPA Repositories.
-Messaging Layer: RabbitMQ producers and consumers (Worker).
-2. PROJECT STRUCTURE
-The project is organized into the following packages under com.digitalasset.product_service:
+# Private buckets (default)
+docker exec minio mc policy set none myminio/digital-assets-quarantine
+docker exec minio mc policy set none myminio/digital-assets-clean
+docker exec minio mc policy set none myminio/digital-assets-source
+```
 
-controller/: Contains REST Controllers. Responsible for exposing API endpoints, handling request mapping, and role-based access control.
-service/: Contains service interfaces and implementations. Encapsulates business logic, validation, and coordination between repositories and external services.
-repository/: Spring Data JPA repositories. Interfaces for database interactions.
-entity/: JPA Entities representing the database schema.
-dto/: Data Transfer Objects for request and response mapping.
-request/: DTOs sent by clients.
-response/: DTOs returned to clients (e.g., ApiResponse<T>).
-config/: Configuration classes for Security, MinIO, RabbitMQ, Swagger/OpenAPI, and Feign.
-interceptor/: Handlers that intercept requests (e.g., 
-RateLimitInterceptor
-).
-exception/: Custom exceptions and the 
-GlobalExceptionHandler
-.
-worker/: Asynchronous message consumers (e.g., 
-ScanWorker
-).
-3. FILE-BY-FILE EXPLANATION (KEY FILES)
-Controllers
-ProductController.java: Manages seller-owned products. APIs for creating, updating, listing, and deleting products. Requires SELLER role.
-AdminProductController.java: Handles administrative tasks like reviewing pending products, approving, or rejecting them. Requires ADMIN role.
-PublicProductController.java: Exposes public APIs for browsing approved products, searching by tags/categories, and checking ownership. No authentication required for most endpoints.
-FileController.java: Manages file uploads, listing product files, and generating secure download URLs.
-Services
-ProductService.java / ProductServiceImpl.java: Orchestrates product operations, ownership checks, and status transitions.
-FileStorageService.java: Manages the multi-step upload process, checksum calculation, and interaction with MinIO.
-FileValidationService.java: Uses Apache Tika to perform deep MIME type detection and size/extension validation.
-FileScanService.java: Interface for scanning files (implemented using ClamAV).
-FileProcessingService.java: Handles image transformations (watermarking, resizing) using Thumbnailator.
-MinioService.java: Low-level wrapper for MinIO Java client.
-Core Logic
-ScanWorker.java: RabbitMQ listener that processes 
-FileScanJobMessage
-. It downloads files from quarantine, triggers scans, moves clean files to the clean bucket, and initiates asset processing.
-4. API DOCUMENTATION
-[POST] /api/v1/seller/products
-Purpose: Create a new product.
-Auth: SELLER role.
-Body: 
-CreateProductRequest
- (title, description, price, categoryId, tags).
-Response: ApiResponse<ProductResponse> with status 201 CREATED.
-[POST] /api/v1/seller/products/{productId}/files
-Purpose: Upload a file to a specific product.
-Auth: SELLER role.
-Body: MultipartFile and fileType (e.g., ARCHIVE, PREVIEW).
-Note: Triggers an async scan job. File starts in SCANNING status.
-[GET] /api/v1/files/files/{uuid}/download
-Purpose: Generate a temporary secure presigned URL for a clean file.
-Auth: SELLER (owner) or ADMIN.
-Response: Plain string URL.
-5. API EXECUTION FLOW: Product Upload
-Client Request: Sends MultipartFile and productId to FileController.uploadFile().
-Validation: 
-FileValidationService
- checks size, extension, and Tika-detected MIME type.
-Storage (Quarantine): 
-FileStorageService
- calculates SHA-256 and uploads file to digital-assets-quarantine.
-Persistence: 
-FileEntity
- is saved with status SCANNING and bucket information.
-Messaging: 
-ScanMessagePublisher
- sends 
-FileScanJobMessage
- to RabbitMQ.
-Async Processing: 
-ScanWorker
- picks up the job.
-Scan: 
-FileScanService
- (ClamAV) scans the file.
-Movement: If clean, file is moved to digital-assets-clean bucket.
-Transformation: If image, 
-FileProcessingService
- generates thumbnail/watermark in digital-assets-preview.
-Finalization: 
-FileEntity
- updated to CLEAN.
-6. DATABASE STRUCTURE
-products: Core product data. 
-id
-, seller_id, status (PENDING, APPROVED, etc.), price, version (optimistic locking).
-product_files: Metadata for all files. uuid, product_id, security_status, storage_bucket, object_key, file_hash.
-categories: Hierarchical categories. 
-id
-, parent_id, name.
-file_scan_log: Audit log for security scans. file_uuid, previous_status, new_status, details.
-product_review_logs: History of admin changes (approval/rejection).
-7. SECURITY & ERROR HANDLING
-Security
-Authentication: JWT-based via Keycloak.
-Authorization: @PreAuthorize used on controllers for hasRole('SELLER') or hasRole('ADMIN').
-Role Mapping: KeyCloakRoleConverter extracts roles from the "realm_access" claim in the JWT.
-Error Handling
-AppException: Custom runtime exception for business errors.
-GlobalExceptionHandler: @RestControllerAdvice that maps exceptions (AppException, Validation, OptimisticLock) to standard 
-ErrorResponse
- objects via ErrorCode.
-8. HOW TO USE THE SERVICE
-Obtain Token: Authenticate with Keycloak to get a JWT.
-Create Product: Call POST /api/v1/seller/products with your token.
-Upload Asset: Use POST /api/v1/seller/products/{id}/files with the file.
-Wait for Scan: Monitor file status or await async processing.
-Download: Once clean, call GET /api/v1/seller/products/files/{uuid}/download.
-9. EXAMPLE END-TO-END WORKFLOW
-Scenario: User sells a digital painting.
+### Run Locally
+```bash
+# 1. Clone repository
+git clone https://github.com/quinquin123/Digital-asset-management.git
+cd product-service
 
-Seller creates product entry (Status: PENDING).
-Seller uploads "painting.zip" (Status: SCANNING, Bucket: quarantine).
-RabbitMQ triggers 
-ScanWorker
-.
-ClamAV verifies file is clean.
-Worker moves file to "clean" bucket.
-Admin reviews the product and clicks "Approve" (Status: APPROVED).
-Customer buys product (via external service).
-Customer accesses the product, triggering the secure download URL generation.
+# 2. Build project
+mvn clean package
+
+# 3. Run service
+java -jar target/product-service.jar
+
+# Or with Maven
+mvn spring-boot:run
+```
+
+## Testing APIs
+### Upload PREVIEW file (Seller)
+```bash
+curl -X POST "http://localhost:8083/product/api/v1/seller/products/{id}/files" \
+  -H "Authorization: Bearer {seller_token}" \
+  -F "file=@image.jpg"
+```
+
+### Upload SOURCE file (Seller)
+```bash
+curl -X POST "http://localhost:8083/product/api/v1/seller/products/{id}/source" \
+  -H "Authorization: Bearer {seller_token}" \
+  -F "file=@product.zip"
+```
+
+### View preview (Public)
+```bash
+curl -X GET "http://localhost:8083/product/api/v1/public/products/{productId}/preview"
+```
+
+### Get download URLs (Buyer)
+```bash
+curl -X GET "http://localhost:8083/product/api/v1/user/products/{id}/files/source" \
+  -H "Authorization: Bearer {buyer_token}"
+```
+
+### Download file
+```bash
+curl -X GET "{download_url}" --output product.zip
+```
+
+### Troubleshooting
+#### Issue 1: Buyer cannot download source file (403 Access Denied)
+```bash
+# 1. Verify user has BUYER role in JWT
+# Decode JWT at https://jwt.io, check realm_access.roles
+
+# 2. Check Payment Service is accessible
+curl http://payment-service:8084/actuator/health
+
+# 3. Test ownership API directly
+curl "http://payment-service:8084/api/v1/orders/ownership?userId={userId}&productId={productId}"
+
+# 4. Verify file status in database
+SELECT security_status, status FROM product_files WHERE uuid = '{fileUuid}';
+# Expected: security_status = 'CLEAN', status = 'ACTIVE'
+
+# 5. Verify product is APPROVED
+SELECT status FROM products WHERE id = '{productId}';
+# Expected: status = 'APPROVED'
+```
+
+#### Issue 2: Preview file shows no watermark
+```bash
+# 1. Verify file type is PREVIEW
+SELECT file_type FROM product_files WHERE uuid = '{fileUuid}';
+# Expected: 'PREVIEW'
+
+# 2. Check ScanWorker logs for watermark generation
+docker logs product-service | grep "watermark"
+
+# 3. Verify MinIO preview bucket is PUBLIC
+docker exec minio mc policy get myminio/digital-assets-preview
+# Expected: download
+
+# 4. For video files, check FFmpeg installation
+ffmpeg -version
+```
+
+#### Issue 3: File stuck in SCANNING status
+```bash
+# 1. Check RabbitMQ queue
+rabbitmqctl list_queues | grep file-scan-queue
+
+# 2. Check ScanWorker is running
+docker logs product-service | grep "ScanWorker"
+
+# 3. Check ClamAV is running
+docker exec clamav clamscan --version
+```
+
+#### Issue 4: Presigned URL expired
+Solution: URLs expire after 24 hours by design. User must:
+1. Call GET /api/v1/user/products/{id}/files/source again
+2. System generates new presigned URLs
+3. No additional payment required (ownership verified each time)
+
+#### Issue 5: Upload fails with "Invalid file format"
+Common causes:
+- File extension doesn't match actual MIME type (e.g., .jpg but actual PNG)
+- Executable files (.exe, .bat, .sh) are blocked
+- Preview files must be image/png, image/jpeg, or video/mp4 only
+
+### API Documentation
+Swagger UI: http://localhost:8083/product/swagger-ui.html

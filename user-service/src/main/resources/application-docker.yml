@@ -4,11 +4,18 @@ server:
     context-path: /user
 
 spring:
+  application:
+    name: user-service
+
   datasource:
     url: jdbc:postgresql://${DB_HOST:postgres}:${DB_PORT:5432}/${DB_NAME:user_db}
     username: ${DB_USER:auth_user}
     password: ${DB_PASSWORD:auth123}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 5
+      connection-timeout: 30000
 
   jpa:
     hibernate:
@@ -17,15 +24,50 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
         format_sql: true
+        jdbc:
+          batch_size: 20
+        order_inserts: true
+        order_updates: true
     show-sql: false
 
-# Keycloak Configuration for Docker environment
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    protocol: smtp
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${keycloak.server-url}/realms/${keycloak.realm}
+
+  sql:
+    init:
+      platform: postgresql
+
+# Keycloak Configuration
 keycloak:
   server-url: ${KEYCLOAK_SERVER_URL:http://keycloak:8080}
   realm: ${KEYCLOAK_REALM:digital-asset}
   client-id: ${KEYCLOAK_CLIENT_ID:auth-service}
   client-secret: ${KEYCLOAK_CLIENT_SECRET:auth-service-secret}
 
+# App Configuration
+app:
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}
+
+# Management
 management:
   endpoints:
     web:
@@ -35,13 +77,19 @@ management:
     health:
       show-details: always
 
+# Logging
 logging:
   level:
-    com.digitalasset.auth: INFO
+    com.digitalasset.user_service: DEBUG
+    org.springframework.security: INFO
     org.springframework.web: WARN
+    org.springframework.mail: INFO
 
+# Swagger
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
+    enabled: true
   api-docs:
     path: /v3/api-docs
+    enabled: true

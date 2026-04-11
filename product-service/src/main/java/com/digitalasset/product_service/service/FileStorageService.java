@@ -4,11 +4,12 @@ import com.digitalasset.product_service.entity.FileEntity;
 import com.digitalasset.product_service.entity.FileSecurityStatus;
 import com.digitalasset.product_service.entity.FileStatus;
 import com.digitalasset.product_service.entity.Product;
+import com.digitalasset.product_service.entity.ProductStatus;
 import com.digitalasset.product_service.repository.FileRepository;
 import com.digitalasset.product_service.repository.ProductRepository;
-import com.digitalasset.product_service.service.ScanMessagePublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.UUID;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.concurrent.TimeUnit;
 
 @Service
 @RequiredArgsConstructor
@@ -27,16 +29,21 @@ public class FileStorageService {
 
     private final FileRepository fileRepository;
     private final MinioService minioService;
-    private final FileProcessingService fileProcessingService;
     private final ProductRepository productRepository;
     private final FileValidationService fileValidationService;
     private final ScanMessagePublisher scanMessagePublisher;
 
-    @org.springframework.beans.factory.annotation.Value("${minio.quarantine-bucket}")
+    @Value("${minio.quarantine-bucket}")
     private String quarantineBucket;
 
+    @Value("${minio.source-bucket}")
+    private String sourceBucket;
+
+    @Value("${minio.preview-bucket}")
+    private String previewBucket;
+
     /**
-     * Upload + watermark + resize + save DB
+     * Upload + xử lý theo fileType (PREVIEW hoặc SOURCE)
      */
     @Transactional
     public FileEntity uploadAndProcessFile(
@@ -44,15 +51,14 @@ public class FileStorageService {
             MultipartFile file,
             String fileType) {
         try {
-
             Product product = productRepository.findById(productId)
                     .orElseThrow(() -> new RuntimeException("Product not found"));
 
-            fileValidationService.validateFile(file);
+            // Validate theo fileType
+            fileValidationService.validateFileForType(file, fileType);
 
             UUID fileUuid = UUID.randomUUID();
             String originalFilename = file.getOriginalFilename();
-            String formatName = fileProcessingService.getFormatName(originalFilename);
 
             // Read file ONCE
             byte[] fileBytes = file.getBytes();
@@ -62,7 +68,7 @@ public class FileStorageService {
 
             String objectKey = fileUuid + "/" + originalFilename;
 
-            // ---------- Upload to Quarantine ----------
+            // Upload to Quarantine
             minioService.uploadStreamToBucket(
                     quarantineBucket,
                     new ByteArrayInputStream(fileBytes),
@@ -70,12 +76,9 @@ public class FileStorageService {
                     file.getContentType(),
                     objectKey);
 
-            // Phase 2: Do not watermark/resize yet, wait for scan
-
-            // ---------- URLs ----------
             String originalUrl = minioService.getPresignedUrlFromBucket(quarantineBucket, objectKey);
 
-            // ---------- Save DB ----------
+            // Save DB
             FileEntity fileEntity = FileEntity.builder()
                     .uuid(fileUuid)
                     .product(product)
@@ -93,7 +96,7 @@ public class FileStorageService {
 
             FileEntity savedEntity = fileRepository.save(fileEntity);
 
-            // Publish Phase 4 Async Event
+            // Publish scan job
             scanMessagePublisher.publishScanJob(savedEntity.getUuid());
 
             return savedEntity;
@@ -137,12 +140,29 @@ public class FileStorageService {
                 .orElseThrow(() -> new RuntimeException("File not found"));
     }
 
-    /**
-     * ⭐ METHOD CONTROLLER ĐANG GỌI
-     */
     @Transactional(readOnly = true)
     public List<FileEntity> getFilesByProduct(UUID productId) {
         return fileRepository.findByProductIdAndStatus(productId, FileStatus.ACTIVE);
+    }
+
+    // ⭐ Thêm method lấy SOURCE files
+    @Transactional(readOnly = true)
+    public List<FileEntity> getSourceFilesByProduct(UUID productId) {
+        return fileRepository.findByProductIdAndFileTypeAndStatus(
+                productId,
+                "SOURCE",
+                FileStatus.ACTIVE
+        );
+    }
+
+    // ⭐ Thêm method lấy PREVIEW files
+    @Transactional(readOnly = true)
+    public List<FileEntity> getPreviewFilesByProduct(UUID productId) {
+        return fileRepository.findByProductIdAndFileTypeAndStatus(
+                productId,
+                "PREVIEW",
+                FileStatus.ACTIVE
+        );
     }
 
     // =========================================================
@@ -151,14 +171,10 @@ public class FileStorageService {
 
     @Transactional
     public FileEntity updateFile(UUID uuid, MultipartFile newFile) {
-
         FileEntity oldFile = getFile(uuid);
-
         UUID productId = oldFile.getProduct().getId();
         String fileType = oldFile.getFileType();
-
         deleteFile(uuid);
-
         return uploadAndProcessFile(productId, newFile, fileType);
     }
 
@@ -168,31 +184,21 @@ public class FileStorageService {
 
     @Transactional
     public void deleteFile(UUID uuid) {
-
         FileEntity fileEntity = getFile(uuid);
 
+        // Xóa file mới (có storageBucket)
         if (fileEntity.getStorageBucket() != null && fileEntity.getObjectKey() != null) {
             minioService.deleteObjectFromBucket(fileEntity.getStorageBucket(), fileEntity.getObjectKey());
+            log.info("Deleted file from bucket: {}, key: {}", fileEntity.getStorageBucket(), fileEntity.getObjectKey());
         }
 
-        // Keep backwards compatibility for old uploads
+        // Xóa legacy files (cũ) - chỉ log warning và bỏ qua
         if (fileEntity.getStoredFilename() != null && fileEntity.getStorageBucket() == null) {
-            String baseName = fileEntity.getStoredFilename().replace("original_", "");
-            minioService.deleteObject(fileEntity.getStoredFilename());
-            minioService.deleteObject("watermark_" + baseName);
-            minioService.deleteObject("resized_" + baseName);
+            log.warn("Legacy file without bucket info, skipping deletion: {}", fileEntity.getStoredFilename());
         }
 
         fileEntity.setStatus(FileStatus.DELETED);
         fileRepository.save(fileEntity);
-    }
-
-    // =========================================================
-    // DOWNLOAD
-    // =========================================================
-
-    public InputStream downloadFile(String filename) {
-        return minioService.downloadStream(filename);
     }
 
     // =========================================================
@@ -203,19 +209,29 @@ public class FileStorageService {
     public String getSecureDownloadUrl(UUID uuid) {
         FileEntity fileEntity = getFile(uuid);
 
+        // Kiểm tra product đã APPROVED chưa
+        if (fileEntity.getProduct().getStatus() != ProductStatus.APPROVED) {
+            throw new RuntimeException("Product is not approved yet");
+        }
+
+        // Kiểm tra security status
         if (!FileSecurityStatus.CLEAN.name().equals(fileEntity.getSecurityStatus())) {
             throw new RuntimeException("Cannot download file: Security status is " + fileEntity.getSecurityStatus());
         }
 
-        if (fileEntity.getStorageBucket() != null && fileEntity.getObjectKey() != null) {
-            return minioService.getPresignedUrlFromBucket(fileEntity.getStorageBucket(), fileEntity.getObjectKey());
+        // Xác định bucket đích
+        String targetBucket;
+        if ("PREVIEW".equals(fileEntity.getFileType())) {
+            targetBucket = previewBucket;
+        } else {
+            targetBucket = sourceBucket;
         }
 
-        // Fallback for older uploads
-        if (fileEntity.getStoredFilename() != null) {
-            return minioService.getPresignedUrl(fileEntity.getStoredFilename());
-        }
-
-        throw new RuntimeException("File storage details are missing");
+        // Tạo presigned URL với expiry 24h
+        return minioService.getPresignedUrlFromBucket(
+                targetBucket,
+                fileEntity.getObjectKey(),
+                24, TimeUnit.HOURS
+        );
     }
 }

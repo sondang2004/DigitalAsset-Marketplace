@@ -4,6 +4,7 @@ import com.digitalasset.product_service.client.PaymentServiceClient;
 import com.digitalasset.product_service.dto.request.CreateProductRequest;
 import com.digitalasset.product_service.dto.request.UpdateProductRequest;
 import com.digitalasset.product_service.dto.response.OwnershipResponse;
+import com.digitalasset.product_service.dto.response.TopProductResponse;
 import com.digitalasset.product_service.entity.Category;
 import com.digitalasset.product_service.exception.AppException;
 import com.digitalasset.product_service.exception.ErrorCode;
@@ -16,11 +17,16 @@ import com.digitalasset.product_service.repository.ReviewLogRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -116,37 +122,63 @@ public class ProductServiceImpl implements ProductService {
 
         if (existingProduct.getFiles() != null) {
             for (com.digitalasset.product_service.entity.FileEntity file : existingProduct.getFiles()) {
+
+                // ⭐ Xóa file mới (có storageBucket và objectKey)
                 if (file.getStorageBucket() != null && file.getObjectKey() != null) {
                     try {
                         minioService.deleteObjectFromBucket(file.getStorageBucket(), file.getObjectKey());
+                        log.info("Deleted file from bucket: {}, key: {}", file.getStorageBucket(), file.getObjectKey());
                     } catch (Exception e) {
-                        log.error("Failed to delete file from MinIO during product deletion: {}", file.getObjectKey(),
-                                e);
+                        log.error("Failed to delete file from MinIO: bucket={}, key={}",
+                                file.getStorageBucket(), file.getObjectKey(), e);
                     }
                 }
+
+                // ⭐ Xóa file cũ (legacy - không có storageBucket)
+                // Cần xác định bucket mặc định cho file cũ
                 if (file.getStoredFilename() != null && file.getStorageBucket() == null) {
                     try {
+                        // Với file cũ, mặc định là dùng bucket mặc định (digital-assets)
+                        // Bạn cần xác định xem file cũ nằm ở bucket nào
+                        String defaultBucket = "digital-assets";  // Hoặc bucket mặc định của bạn
+
+                        minioService.deleteObjectFromBucket(defaultBucket, file.getStoredFilename());
+                        log.info("Deleted legacy file from bucket: {}, key: {}", defaultBucket, file.getStoredFilename());
+
+                        // Xóa các file liên quan (watermark, resized)
                         String baseName = file.getStoredFilename().replace("original_", "");
-                        minioService.deleteObject(file.getStoredFilename());
-                        minioService.deleteObject("watermark_" + baseName);
-                        minioService.deleteObject("resized_" + baseName);
+                        minioService.deleteObjectFromBucket(defaultBucket, "watermark_" + baseName);
+                        minioService.deleteObjectFromBucket(defaultBucket, "resized_" + baseName);
+
                     } catch (Exception e) {
-                        log.error("Failed to delete legacy file from MinIO during product deletion", e);
+                        log.error("Failed to delete legacy file from MinIO: filename={}", file.getStoredFilename(), e);
                     }
                 }
             }
         }
 
         productRepository.delete(existingProduct);
+        log.info("Deleted product: {}", id);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public OwnershipResponse checkOwnership(UUID productId, String userId) {
-        boolean owned = paymentServiceClient.checkOwnership(
-                productId,
-                userId);
+    public OwnershipResponse checkOwnership(String userId, UUID productId) {
+        boolean owned = paymentServiceClient.checkOwnership(productId);
         return new OwnershipResponse(owned);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasUserPurchasedProduct(UUID productId, String userId) {  // ⭐ Đổi tên method
+        try {
+            Boolean owned = paymentServiceClient.checkOwnership(productId);  // ⭐ userId trước, productId sau
+            log.debug("User {} owns product {}: {}", userId, productId, owned);
+            return Boolean.TRUE.equals(owned);
+        } catch (Exception e) {
+            log.error("Failed to check purchase status for user {} product {}", userId, productId, e);
+            return false;
+        }
     }
 
     @Override
@@ -201,5 +233,50 @@ public class ProductServiceImpl implements ProductService {
         reviewLogRepository.save(reviewLog);
 
         return savedProduct;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<Product> getPopularProducts(Pageable pageable) {
+        log.info("Getting popular products");
+
+        try {
+            // 1. Gọi sang payment service để lấy danh sách productId bán chạy
+            var response = paymentServiceClient.getTopSellingProducts(pageable.getPageSize());
+
+            if (response.getCode() != 200 || response.getResult() == null || response.getResult().isEmpty()) {
+                log.warn("Failed to get top selling products, falling back to default");
+                return getDefaultProducts(pageable);
+            }
+
+            List<TopProductResponse> topProducts = response.getResult();
+
+            // 2. Lấy thông tin chi tiết của từng product
+            List<UUID> productIds = topProducts.stream()
+                    .map(TopProductResponse::getProductId)
+                    .collect(Collectors.toList());
+
+            List<Product> products = productRepository.findAllById(productIds);
+
+            // 3. Sắp xếp theo thứ tự của topProducts
+            Map<UUID, Product> productMap = products.stream()
+                    .collect(Collectors.toMap(Product::getId, p -> p));
+
+            List<Product> sortedProducts = productIds.stream()
+                    .map(productMap::get)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toList());
+
+            return new PageImpl<>(sortedProducts, pageable, sortedProducts.size());
+
+        } catch (Exception e) {
+            log.error("Error getting popular products", e);
+            return getDefaultProducts(pageable);
+        }
+    }
+
+    private Page<Product> getDefaultProducts(Pageable pageable) {
+        // Fallback: lấy sản phẩm mới nhất
+        return productRepository.findByStatus(ProductStatus.APPROVED, pageable);
     }
 }

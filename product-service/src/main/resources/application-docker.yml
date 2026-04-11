@@ -19,6 +19,23 @@ spring:
         format_sql: true
     show-sql: false
 
+  # ⭐ THÊM CẤU HÌNH MAIL
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    protocol: smtp
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+
   security:
     oauth2:
       resourceserver:
@@ -41,6 +58,10 @@ keycloak:
 payment-service:
   url: http://payment-service:8086/payment
 
+# ⭐ THÊM APP CONFIG
+app:
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}
+
 management:
   endpoints:
     web:
@@ -54,6 +75,7 @@ logging:
   level:
     com.digitalasset.product_service: INFO
     org.springframework.web: WARN
+    org.springframework.mail: INFO  # ⭐ THÊM
 
 springdoc:
   swagger-ui:

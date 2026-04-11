@@ -10,6 +10,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -25,6 +27,31 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
     @Query("SELECT DISTINCT o FROM Order o LEFT JOIN FETCH o.items i LEFT JOIN FETCH i.licenseKey WHERE o.userId = :userId AND o.status = :status")
     Page<Order> findByUserIdAndStatusWithLicenses(@Param("userId") String userId, @Param("status") OrderStatus status, Pageable pageable);
 
+    @Query("SELECT COALESCE(SUM(o.totalAmount), 0) FROM Order o WHERE o.status = :status")
+    BigDecimal getTotalRevenueByStatus(@Param("status") OrderStatus status);
+
+    @Query("SELECT COALESCE(SUM(o.totalAmount), 0) FROM Order o " +
+            "WHERE o.status = :status AND o.createdAt BETWEEN :startDate AND :endDate")
+    BigDecimal getTotalRevenueByStatusAndDateRange(@Param("status") OrderStatus status,
+                                                   @Param("startDate") LocalDateTime startDate,
+                                                   @Param("endDate") LocalDateTime endDate);
+
+    @Query("""
+        SELECT COUNT(DISTINCT oi.order.id)
+        FROM OrderItem oi
+        WHERE oi.sellerId = :sellerId AND oi.order.status = :status
+        """)
+    Long countOrdersBySeller(@Param("sellerId") UUID sellerId,
+                             @Param("status") OrderStatus status);
+
+    @Query("""
+        SELECT COUNT(DISTINCT oi.order.userId)
+        FROM OrderItem oi
+        WHERE oi.sellerId = :sellerId AND oi.order.status = :status
+        """)
+    Long countDistinctCustomersBySeller(@Param("sellerId") UUID sellerId,
+                                        @Param("status") OrderStatus status);
+
     @Query("""
        SELECT 
            COUNT(o) as totalOrders,
@@ -35,4 +62,5 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
     OrderStatsProjection getOrderStatsByUserId(@Param("userId") String userId);
 
     Optional<Order> findFirstByUserIdOrderByCreatedAtDesc(String userId);
+
 }

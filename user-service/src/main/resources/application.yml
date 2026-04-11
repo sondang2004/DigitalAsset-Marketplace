@@ -30,6 +30,22 @@ spring:
         order_updates: true
     show-sql: false
 
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    protocol: smtp
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+
   security:
     oauth2:
       resourceserver:
@@ -65,7 +81,6 @@ springdoc:
   packages-to-scan: com.digitalasset.user_service.controller
   paths-to-match: /api/**
 
-# Swagger Custom Properties
 swagger:
   enabled: true
   title: "User Service API"
@@ -84,6 +99,7 @@ keycloak:
 
 app:
   default-role: BUYER
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}
   jwt:
     issuer: ${keycloak.server-url}/realms/${keycloak.realm}
 

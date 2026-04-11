@@ -10,6 +10,7 @@ import com.digitalasset.product_service.service.ProductService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -17,12 +18,15 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
+@Slf4j
 @RestController
 @RequestMapping("/api/v1/public/products")
 @RequiredArgsConstructor
@@ -66,6 +70,42 @@ public class PublicProductController {
                                 .build());
         }
 
+        @GetMapping("/popular")
+        @Operation(summary = "Get popular products (best selling)")
+        public ResponseEntity<ApiResponse<Page<ProductResponse>>> getPopularProducts(
+                @RequestParam(defaultValue = "0") int page,
+                @RequestParam(defaultValue = "10") int size) {
+
+            try {
+                Pageable pageable = PageRequest.of(
+                        page,
+                        size);
+
+                Page<ProductResponse> response = productService
+                        .getPopularProducts(pageable)
+                        .map(ProductResponse::fromEntity);
+
+                return ResponseEntity.ok(
+                        ApiResponse.<Page<ProductResponse>>builder()
+                                .code(HttpStatus.OK.value())
+                                .message("Success")
+                                .result(response)
+                                .build()
+                );
+
+            } catch (Exception e) {
+                log.error("Error getting popular products", e);
+
+                return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                        .body(
+                                ApiResponse.<Page<ProductResponse>>builder()
+                                        .code(HttpStatus.INTERNAL_SERVER_ERROR.value())
+                                        .message("Failed to fetch popular products")
+                                        .build()
+                        );
+            }
+        }
+
         @GetMapping("/{id}")
         @Operation(summary = "Get an approved product by ID")
         public ResponseEntity<ApiResponse<ProductResponse>> getProductDetail(@PathVariable UUID id) {
@@ -87,8 +127,10 @@ public class PublicProductController {
         @GetMapping("/{id}/ownership")
         @Operation(summary = "Check if user owns the product")
         public OwnershipResponse checkOwnership(
-                        @PathVariable UUID id,
-                        @RequestParam String userId) {
-                return productService.checkOwnership(id, userId);
+                @AuthenticationPrincipal Jwt jwt,
+                @PathVariable UUID id
+        ) {
+                String userId = jwt.getSubject();
+                return productService.checkOwnership(userId, id);
         }
 }

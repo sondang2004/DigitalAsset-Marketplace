@@ -13,9 +13,6 @@ public class StorageService {
 
     private final MinioClient minioClient;
 
-    @Value("${minio.bucket}")
-    private String defaultBucket;
-
     public StorageService(
             @Value("${minio.url}") String minioUrl,
             @Value("${minio.access-key}") String accessKey,
@@ -27,23 +24,23 @@ public class StorageService {
     }
 
     /**
-     * Generates a blocking InputStream fetching chunks from MinIO.
-     * We will wrap this into WebFlux DataBuffer Utils in the Download Service.
+     * Fetch file stream từ bucket cụ thể (support Range request)
+     * @param bucket Tên bucket (source-bucket)
+     * @param objectKey Đường dẫn object trong bucket
+     * @param offset Vị trí bắt đầu (byte)
+     * @param length Số byte cần đọc (0 = đến cuối)
      */
-    public Mono<InputStream> fetchFileStream(String internalPath, long offset, long length) {
+    public Mono<InputStream> fetchFileStream(String bucket, String objectKey, long offset, long length) {
         return Mono.fromCallable(() -> {
             GetObjectArgs.Builder builder = GetObjectArgs.builder()
-                    .bucket(defaultBucket)
-                    .object(internalPath);
+                    .bucket(bucket)
+                    .object(objectKey);
 
-            // Construct Range request if requested
-            if (offset > 0 || length > 0) {
-                // Minio uses offset natively. Length parameter maps to expected bytes count
-                // natively.
+            if (offset > 0) {
                 builder.offset(offset);
-                if (length > 0) {
-                    builder.length(length);
-                }
+            }
+            if (length > 0) {
+                builder.length(length);
             }
 
             return minioClient.getObject(builder.build());

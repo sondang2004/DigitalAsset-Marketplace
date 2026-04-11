@@ -8,6 +8,7 @@ import com.digitalasset.payment_service.repository.OrderRepository;
 import com.digitalasset.payment_service.repository.PaymentRepository;
 import com.digitalasset.payment_service.service.LicenseGeneratorService;
 import com.digitalasset.payment_service.service.RevenueDistributionService;
+import com.digitalasset.payment_service.service.SellerStatsUpdateService;
 import com.stripe.exception.SignatureVerificationException;
 import com.stripe.model.Event;
 import com.stripe.model.EventDataObjectDeserializer;
@@ -35,6 +36,7 @@ public class StripeWebhookController {
     private final OrderRepository orderRepository;
     private final LicenseGeneratorService licenseGeneratorService;
     private final RevenueDistributionService revenueDistributionService;
+    private final SellerStatsUpdateService sellerStatsUpdateService;
 
     @PostMapping
     @Transactional
@@ -116,7 +118,10 @@ public class StripeWebhookController {
         
         // 2. Distribute Revenue
         revenueDistributionService.distributeRevenue(order.getItems());
-        
+
+        // 3. Cập nhật seller stats
+        sellerStatsUpdateService.updateSellerStatsForOrder(order);
+
         log.info("Successfully processed payment and generated assets for Order: {}", order.getId());
     }
 

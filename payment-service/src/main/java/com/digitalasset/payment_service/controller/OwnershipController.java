@@ -3,6 +3,8 @@ package com.digitalasset.payment_service.controller;
 import com.digitalasset.payment_service.domain.enums.OrderStatus;
 import com.digitalasset.payment_service.repository.OrderRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -18,9 +20,10 @@ public class OwnershipController {
 
     @GetMapping("/ownership")
     public boolean checkOwnership(
-            @RequestParam String userId,
+            @AuthenticationPrincipal Jwt jwt,
             @RequestParam UUID productId
     ) {
+        String userId = jwt.getSubject();
         return orderRepository.existsByUserIdAndStatusAndItemsProductId(userId, OrderStatus.PAID, productId);
     }
 }

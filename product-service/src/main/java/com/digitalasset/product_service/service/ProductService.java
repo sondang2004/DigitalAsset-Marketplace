@@ -17,9 +17,13 @@ public interface ProductService {
     Product updateProduct(UUID id, UUID sellerId, UpdateProductRequest request);
     void deleteProduct(UUID id, UUID sellerId);
 
-    OwnershipResponse checkOwnership(UUID productId, String userId);
+    OwnershipResponse checkOwnership(String userId, UUID productId);
     // Public advanced search
+    boolean hasUserPurchasedProduct(UUID productId, String userId);
+
     Page<Product> searchProducts(ProductSearchRequest searchRequest, Pageable pageable);
+
+    Page<Product> getPopularProducts(Pageable pageable);
 
     // Admin methods
     Page<Product> getPendingProducts(Pageable pageable);

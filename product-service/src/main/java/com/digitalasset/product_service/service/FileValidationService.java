@@ -17,8 +17,14 @@ public class FileValidationService {
     private final Tika tika = new Tika();
 
     private static final List<String> ALLOWED_MIME_TYPES = List.of(
-            "image/png", "image/jpeg", "video/mp4", "application/zip", "application/x-zip-compressed",
-            "application/x-zip");
+            "image/png", "image/jpeg", "video/mp4",
+            "application/zip", "application/x-zip-compressed",
+            "application/x-zip", "application/pdf",
+            "application/x-rar-compressed"   );
+
+    private static final List<String> PREVIEW_ALLOWED_MIME_TYPES = List.of(
+            "image/png", "image/jpeg", "video/mp4"
+    );
 
     private static final List<String> REJECTED_EXTENSIONS = List.of(
             ".exe", ".bat", ".sh", ".php", ".cmd", ".msi", ".jar");
@@ -29,6 +35,20 @@ public class FileValidationService {
         validateFileSize(file);
         validateExtension(file);
         validateMimeType(file);
+    }
+
+    public void validateFileForType(MultipartFile file, String fileType) {
+        validateFile(file);
+
+        String mimeType = detectMimeType(file);
+
+        if ("PREVIEW".equals(fileType)) {
+            // Preview chỉ chấp nhận image/video
+            if (!PREVIEW_ALLOWED_MIME_TYPES.contains(mimeType)) {
+                log.warn("Preview file type not allowed: {}", mimeType);
+                throw new AppException(ErrorCode.INVALID_PREVIEW_FILE_TYPE);
+            }
+        }
     }
 
     public void validateFileSize(MultipartFile file) {
@@ -54,16 +74,16 @@ public class FileValidationService {
     }
 
     public void validateMimeType(MultipartFile file) {
-        try (InputStream inputStream = file.getInputStream()) {
-            String mimeType = tika.detect(inputStream);
-            log.info("Detected MIME type: {}", mimeType);
+        String mimeType = detectMimeType(file);
+        if (!ALLOWED_MIME_TYPES.contains(mimeType)) {
+            log.warn("Rejected MIME type: {}", mimeType);
+            throw new AppException(ErrorCode.INVALID_FILE_FORMAT);
+        }
+    }
 
-            if (!ALLOWED_MIME_TYPES.contains(mimeType)) {
-                log.warn("Rejected MIME type: {}", mimeType);
-                throw new AppException(ErrorCode.INVALID_FILE_FORMAT);
-            }
-        } catch (AppException e) {
-            throw e;
+    private String detectMimeType(MultipartFile file) {
+        try (InputStream inputStream = file.getInputStream()) {
+            return tika.detect(inputStream);
         } catch (Exception e) {
             log.error("Failed to detect MIME type", e);
             throw new AppException(ErrorCode.INVALID_FILE_FORMAT);

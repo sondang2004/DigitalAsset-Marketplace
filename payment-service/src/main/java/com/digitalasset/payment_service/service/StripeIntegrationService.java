@@ -41,11 +41,30 @@ public class StripeIntegrationService {
 
     @Transactional
     public PaymentIntentResponse createPaymentIntent(UUID orderId) {
+
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new IllegalArgumentException("Order not found"));
 
         if (order.getStatus() != OrderStatus.PENDING) {
             throw new IllegalStateException("Order is not in PENDING state");
+        }
+
+        Payment existingPayment = paymentRepository.findByOrderId(orderId).orElse(null);
+
+        if (existingPayment != null) {
+            try {
+                // 👉 Lấy lại PaymentIntent từ Stripe
+                PaymentIntent existingIntent =
+                        PaymentIntent.retrieve(existingPayment.getProviderTransactionId());
+
+                return PaymentIntentResponse.builder()
+                        .clientSecret(existingIntent.getClientSecret())
+                        .publicKey(publishableKey)
+                        .build();
+
+            } catch (StripeException e) {
+                throw new RuntimeException("Failed to retrieve existing PaymentIntent", e);
+            }
         }
 
         long amountInCents = order.getTotalAmount()
@@ -82,7 +101,6 @@ public class StripeIntegrationService {
                     .build();
 
         } catch (StripeException e) {
-            e.printStackTrace();
             throw new RuntimeException("Error communicating with Stripe: " + e.getMessage(), e);
         }
     }

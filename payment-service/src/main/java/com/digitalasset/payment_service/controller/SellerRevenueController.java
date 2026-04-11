@@ -1,0 +1,55 @@
+package com.digitalasset.payment_service.controller;
+
+import com.digitalasset.payment_service.dto.response.ApiResponse;
+import com.digitalasset.payment_service.dto.response.DailyRevenueResponse;
+import com.digitalasset.payment_service.dto.response.RevenueStatsResponse;
+import com.digitalasset.payment_service.service.SellerRevenueService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+@Slf4j
+@RestController
+@RequestMapping("/api/v1/seller")
+@RequiredArgsConstructor
+public class SellerRevenueController {
+    private final SellerRevenueService sellerRevenueService;
+
+    @GetMapping("/revenue/stats")
+    public ResponseEntity<ApiResponse<RevenueStatsResponse>> getRevenueStats(
+            @RequestParam UUID sellerId,
+            @RequestParam(defaultValue = "MONTH") String period,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+        try {
+            RevenueStatsResponse stats = sellerRevenueService.getRevenueStats(sellerId, period, startDate, endDate);
+            return ResponseEntity.ok(ApiResponse.success(stats));
+        } catch (Exception e) {
+            log.error("Error getting revenue stats", e);
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
+    @GetMapping("/revenue/daily")
+    public ResponseEntity<ApiResponse<List<DailyRevenueResponse>>> getDailyRevenue(
+            @RequestParam UUID sellerId,
+            @RequestParam int year,
+            @RequestParam int month) {
+        try {
+            List<DailyRevenueResponse> dailyRevenue = sellerRevenueService.getDailyRevenue(sellerId, year, month);
+            return ResponseEntity.ok(ApiResponse.success(dailyRevenue));
+        } catch (Exception e) {
+            log.error("Error getting daily revenue", e);
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+}

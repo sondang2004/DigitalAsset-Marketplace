@@ -23,6 +23,11 @@ public enum ErrorCode {
     INVALID_FILE_FORMAT(400, "Invalid or unauthorized file format", HttpStatus.BAD_REQUEST),
     FILE_TOO_LARGE(400, "File is too large", HttpStatus.BAD_REQUEST),
     RATE_LIMIT_EXCEEDED(429, "Too many file upload requests. Please try again later.", HttpStatus.TOO_MANY_REQUESTS),
+
+    ACCESS_DENIED(403, "Access denied", HttpStatus.FORBIDDEN),
+    PRODUCT_NOT_PURCHASED(403, "You haven't purchased this product", HttpStatus.FORBIDDEN),
+    INVALID_PREVIEW_FILE_TYPE(400, "Preview file must be image or video", HttpStatus.BAD_REQUEST),
+    INVALID_SOURCE_FILE_TYPE(400, "Source file type not supported", HttpStatus.BAD_REQUEST),
     ;
 
     private final int code;

@@ -15,4 +15,17 @@ public interface FileRepository extends JpaRepository<FileEntity, UUID> {
 
     java.util.Optional<FileEntity> findByUuidAndStatus(UUID uuid, FileStatus status);
 
+    List<FileEntity> findByProductIdAndFileTypeAndSecurityStatusAndStatus(
+            UUID productId,
+            String fileType,
+            String securityStatus,
+            FileStatus status
+    );
+
+    List<FileEntity> findByProductIdAndFileTypeAndStatus(
+            UUID productId,
+            String fileType,
+            FileStatus status
+    );
+
 }

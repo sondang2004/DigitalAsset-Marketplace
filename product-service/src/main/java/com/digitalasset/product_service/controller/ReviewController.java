@@ -5,6 +5,8 @@ import com.digitalasset.product_service.dto.response.RatingSummaryResponse;
 import com.digitalasset.product_service.entity.Review;
 import com.digitalasset.product_service.service.ReviewService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -19,9 +21,10 @@ public class ReviewController {
     @PostMapping("/{productId}/reviews")
     public Review createReview(
             @PathVariable UUID productId,
-            @RequestHeader("X-User-Id") String userId,
+            @AuthenticationPrincipal Jwt jwt,
             @RequestBody CreateReviewRequest request
     ) {
+        String userId = jwt.getSubject();
         return reviewService.createReview(productId, userId, request);
     }
 

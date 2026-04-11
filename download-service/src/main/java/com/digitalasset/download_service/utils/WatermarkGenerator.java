@@ -6,25 +6,34 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.io.SequenceInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.UUID;
 
 @Component
 public class WatermarkGenerator {
 
     /**
-     * Embeds a basic personalization string metadata as a file header.
-     * In a robust production setting, this would manipulate internal zip bytes
-     * or utilize image stenography depending on the file type mapping.
+     * Applies dual-layer watermarking to the stream on-the-fly.
+     * Layer 1 (Visible/Header): Prepends standard metadata.
+     * Layer 2 (Invisible/Deep): Appends a trace payload at the end of the byte stream.
      */
-    public InputStream applyWatermark(InputStream decryptedStream, UUID userId, String licenseId,
-            String deviceFingerprint, String timestamp) {
-        String watermarkPayload = String.format(
-                "--- WATERMARK META: [User: %s | License: %s | Device: %s | Time: %s] ---\n",
-                userId.toString(), licenseId, deviceFingerprint, timestamp);
+    public InputStream applyWatermark(InputStream decryptedStream, UUID userId, UUID productId,
+                                      String deviceFingerprint, String timestamp) {
 
-        byte[] watermarkBytes = watermarkPayload.getBytes(StandardCharsets.UTF_8);
-        ByteArrayInputStream headerStream = new ByteArrayInputStream(watermarkBytes);
+        String visiblePayload = String.format(
+                "--- VISIBLE WM: [User: %s | Product: %s | Device: %s | Time: %s] ---\n",
+                userId.toString(), productId.toString(), deviceFingerprint, timestamp);
 
-        return new SequenceInputStream(headerStream, decryptedStream);
+        String invisiblePayload = String.format(
+                "\n--- INVISIBLE WM: DEEP-TRACE [%s:%s:%s] ---",
+                userId.toString(), productId.toString(), timestamp);
+
+        ByteArrayInputStream headerStream = new ByteArrayInputStream(visiblePayload.getBytes(StandardCharsets.UTF_8));
+        ByteArrayInputStream footerStream = new ByteArrayInputStream(invisiblePayload.getBytes(StandardCharsets.UTF_8));
+
+        return new SequenceInputStream(Collections.enumeration(
+                Arrays.asList(headerStream, decryptedStream, footerStream)
+        ));
     }
 }

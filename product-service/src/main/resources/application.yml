@@ -35,6 +35,23 @@ spring:
         order_updates: true
     show-sql: false
 
+  # ⭐ THÊM CẤU HÌNH MAIL
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    protocol: smtp
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+
   security:
     oauth2:
       resourceserver:
@@ -93,14 +110,22 @@ payment-service:
 
 minio:
   url: ${MINIO_URL:http://minio:9000}
+  external-url: ${MINIO_EXTERNAL_URL:http://localhost:9000}
   access-key: ${MINIO_ACCESS_KEY:minioadmin}
   secret-key: ${MINIO_SECRET_KEY:minioadmin123}
   bucket: ${MINIO_BUCKET:digital-assets}
+  region: us-east-1
   quarantine-bucket: ${MINIO_QUARANTINE_BUCKET:digital-assets-quarantine}
   clean-bucket: ${MINIO_CLEAN_BUCKET:digital-assets-clean}
   preview-bucket: ${MINIO_PREVIEW_BUCKET:digital-assets-preview}
+  source-bucket: ${MINIO_SOURCE_BUCKET:digital-assets-source}
+
+ffmpeg:
+  path: C:\\ffmpeg\\bin\\ffmpeg.exe
+  timeout: 60
 
 app:
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}  # ⭐ THÊM
   jwt:
     issuer: ${keycloak.server-url}/realms/${keycloak.realm}
   rabbitmq:
@@ -113,6 +138,7 @@ logging:
     com.digitalasset.product_service: DEBUG
     org.springframework.security: INFO
     org.springframework.web: INFO
+    org.springframework.mail: INFO  # ⭐ THÊM
     org.hibernate.SQL: DEBUG
     org.hibernate.type.descriptor.sql.BasicBinder: TRACE
   pattern:

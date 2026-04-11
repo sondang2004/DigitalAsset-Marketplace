@@ -25,63 +25,62 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 public class DownloadControllerTest {
 
-        private WebTestClient webTestClient;
+    private WebTestClient webTestClient;
 
-        @Mock
-        private DownloadService downloadService;
+    @Mock
+    private DownloadService downloadService;
 
-        @Mock
-        private DeviceFingerprintGenerator fingerprintGenerator;
+    @Mock
+    private DeviceFingerprintGenerator fingerprintGenerator;
 
-        @InjectMocks
-        private DownloadController downloadController;
+    @InjectMocks
+    private DownloadController downloadController;
 
-        @BeforeEach
-        void setUp() {
-                webTestClient = WebTestClient.bindToController(downloadController)
-                                .controllerAdvice(new GlobalExceptionHandler())
-                                .build();
-        }
+    @BeforeEach
+    void setUp() {
+        webTestClient = WebTestClient.bindToController(downloadController)
+                .controllerAdvice(new GlobalExceptionHandler())
+                .build();
+    }
 
-        @Test
-        void testDownloadProductSuccess() {
-                UUID productId = UUID.randomUUID();
+    @Test
+    void testRequestDownloadTokenSuccess() {
+        UUID productId = UUID.randomUUID();
+        String mockToken = "mock-token-123";
 
-                when(fingerprintGenerator.generateFingerprint(anyString(), anyString(), anyString(), anyString()))
-                                .thenReturn("mock-fingerprint");
+        when(fingerprintGenerator.generateFingerprint(anyString(), anyString(), anyString(), anyString()))
+                .thenReturn("mock-fingerprint");
 
-                DataBuffer mockBuffer = new DefaultDataBufferFactory()
-                                .wrap("mock-file-data".getBytes(StandardCharsets.UTF_8));
+        when(downloadService.requestDownloadToken(any(UUID.class), any(UUID.class), anyString(), anyString()))
+                .thenReturn(reactor.core.publisher.Mono.just(mockToken));
 
-                when(downloadService.initiateDownload(any(UUID.class), any(UUID.class), anyString(), anyString(),
-                                anyLong(), anyLong()))
-                                .thenReturn(Flux.just(mockBuffer));
+        webTestClient.post()
+                .uri("/api/v1/downloads/{productId}/request", productId)
+                .header("User-Agent", "Mozilla/5.0")
+                .header("X-OS", "Windows")
+                .header("X-Resolution", "1920x1080")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.token").isEqualTo(mockToken);
+    }
 
-                webTestClient.post()
-                                .uri("/api/v1/downloads/{productId}", productId)
-                                .exchange()
-                                .expectStatus().isOk()
-                                .expectHeader().contentType("application/octet-stream")
-                                .expectBody(String.class).isEqualTo("mock-file-data");
-        }
+    @Test
+    void testRequestDownloadTokenForbidden() {
+        UUID productId = UUID.randomUUID();
 
-        @Test
-        void testDownloadProductForbidden() {
-                UUID productId = UUID.randomUUID();
+        when(fingerprintGenerator.generateFingerprint(anyString(), anyString(), anyString(), anyString()))
+                .thenReturn("mock-fingerprint");
 
-                when(fingerprintGenerator.generateFingerprint(anyString(), anyString(), anyString(), anyString()))
-                                .thenReturn("mock-fingerprint");
+        when(downloadService.requestDownloadToken(any(UUID.class), any(UUID.class), anyString(), anyString()))
+                .thenReturn(reactor.core.publisher.Mono.error(new RuntimeException("Access Denied")));
 
-                when(downloadService.initiateDownload(any(UUID.class), any(UUID.class), anyString(), anyString(),
-                                anyLong(), anyLong()))
-                                .thenReturn(Flux.error(new RuntimeException("Access Denied")));
-
-                webTestClient.post()
-                                .uri("/api/v1/downloads/{productId}", productId)
-                                .exchange()
-                                .expectStatus().isForbidden()
-                                .expectBody()
-                                .jsonPath("$.code").isEqualTo(403)
-                                .jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Access Denied"));
-        }
+        webTestClient.post()
+                .uri("/api/v1/downloads/{productId}/request", productId)
+                .header("User-Agent", "Mozilla/5.0")
+                .header("X-OS", "Windows")
+                .header("X-Resolution", "1920x1080")
+                .exchange()
+                .expectStatus().isForbidden();
+    }
 }

@@ -1,15 +1,18 @@
 package com.digitalasset.download_service.controller;
 
-import com.digitalasset.download_service.dto.response.ApiResponse;
 import com.digitalasset.download_service.service.DownloadService;
 import com.digitalasset.download_service.utils.DeviceFingerprintGenerator;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -24,25 +27,39 @@ public class DownloadController {
         this.fingerprintGenerator = fingerprintGenerator;
     }
 
-    @PostMapping("/{productId}")
-    public ResponseEntity<Flux<DataBuffer>> downloadProduct(
+    @PostMapping("/{productId}/request")
+    public Mono<ResponseEntity<Map<String, String>>> requestDownloadToken(
             @PathVariable UUID productId,
+            @AuthenticationPrincipal Jwt jwt,  // ⭐ Lấy userId từ JWT
+            @RequestHeader(value = HttpHeaders.USER_AGENT, defaultValue = "Unknown") String userAgent,
+            @RequestHeader(value = "X-OS", defaultValue = "Unknown") String os,
+            @RequestHeader(value = "X-Resolution", defaultValue = "Unknown") String resolution,
+            @RequestHeader(value = "X-Forwarded-For", defaultValue = "127.0.0.1") String ipAddress) {
+
+        UUID userId = UUID.fromString(jwt.getSubject());  // ⭐ Lấy từ JWT
+        String deviceFingerprint = fingerprintGenerator.generateFingerprint(userAgent, os, resolution, ipAddress);
+
+        return downloadService.requestDownloadToken(userId, productId, ipAddress, deviceFingerprint)
+                .map(token -> ResponseEntity.ok(Map.of("token", token)))
+                .onErrorResume(e -> Mono.just(ResponseEntity.status(403).body(Map.of("error", e.getMessage()))));
+    }
+
+    @GetMapping("/stream")
+    public Mono<ResponseEntity<Flux<DataBuffer>>> streamProduct(
+            @RequestParam("token") String token,
+            @AuthenticationPrincipal Jwt jwt,  // ⭐ Lấy userId từ JWT
             @RequestHeader(value = HttpHeaders.USER_AGENT, defaultValue = "Unknown") String userAgent,
             @RequestHeader(value = "X-OS", defaultValue = "Unknown") String os,
             @RequestHeader(value = "X-Resolution", defaultValue = "Unknown") String resolution,
             @RequestHeader(value = "X-Forwarded-For", defaultValue = "127.0.0.1") String ipAddress,
             @RequestHeader(value = HttpHeaders.RANGE, required = false) String rangeHeader) {
 
-        // Abstracted identity logic - assuming JWT populated 'userId' locally. Setting
-        // mock here.
-        UUID userId = UUID.fromString("00000000-0000-0000-0000-000000000001"); // Mock mapping
-
+        UUID userId = UUID.fromString(jwt.getSubject());  // ⭐ Lấy từ JWT
         String deviceFingerprint = fingerprintGenerator.generateFingerprint(userAgent, os, resolution, ipAddress);
 
         long offset = 0;
         long length = 0;
 
-        // Very basic Range parsing logic
         if (rangeHeader != null && rangeHeader.startsWith("bytes=")) {
             String[] ranges = rangeHeader.substring(6).split("-");
             try {
@@ -54,12 +71,11 @@ public class DownloadController {
             }
         }
 
-        Flux<DataBuffer> streamFlux = downloadService
-                .initiateDownload(userId, productId, ipAddress, deviceFingerprint, offset, length);
+        Flux<DataBuffer> streamFlux = downloadService.streamDownload(token, userId, ipAddress, deviceFingerprint, offset, length);
 
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"product_" + productId + ".zip\"")
+        return Mono.just(ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"secure-download.zip\"")
                 .contentType(MediaType.APPLICATION_OCTET_STREAM)
-                .body(streamFlux);
+                .body(streamFlux));
     }
 }

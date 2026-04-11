@@ -77,7 +77,7 @@ public class CartServiceImpl implements
         }
 
         // Prevent adding already owned product
-        OwnershipResponse ownershipResponse = productServiceClient.checkOwnership(productId, userId);
+        OwnershipResponse ownershipResponse = productServiceClient.checkOwnership(productId);
         if (ownershipResponse != null && ownershipResponse.isOwned()) {
             throw new AlreadyOwnedException("You already own this product.");
         }
@@ -133,7 +133,7 @@ public class CartServiceImpl implements
                         response != null ? response.getResult() : null;
 
                 if (product != null && "APPROVED".equals(product.getStatus())) {
-                    OwnershipResponse ownership = productServiceClient.checkOwnership(productId, userId);
+                    OwnershipResponse ownership = productServiceClient.checkOwnership(productId);
                     if (ownership != null && !ownership.isOwned() && !userId.equals(product.getSellerId().toString())) {
 
                         CartItem item = CartItem.builder()
@@ -176,7 +176,7 @@ public class CartServiceImpl implements
                     isValid = false;
                 } else {
                     // Check ownership
-                    OwnershipResponse ownership = productServiceClient.checkOwnership(item.getProductId(), userId);
+                    OwnershipResponse ownership = productServiceClient.checkOwnership(item.getProductId());
                     if (ownership != null && ownership.isOwned()) {
                         itemWarnings.add("You already own this product.");
                         isValid = false;

@@ -30,6 +30,23 @@ spring:
         order_updates: true
     show-sql: false
 
+  # ⭐ THÊM CẤU HÌNH MAIL
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    protocol: smtp
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+
   security:
     oauth2:
       resourceserver:
@@ -87,6 +104,9 @@ cart-service:
 product-service:
   url: ${PRODUCT_SERVICE_URL:http://localhost:8083/product/api/v1}
 
+user-service:
+  url: ${USER_SERVICE_URL:http://localhost:8082/user}
+
 keycloak:
   server-url: http://localhost:8080
   realm: digital-asset
@@ -94,6 +114,7 @@ keycloak:
   client-secret: "auth-service-secret"
 
 app:
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}  # ⭐ THÊM
   jwt:
     issuer: ${keycloak.server-url}/realms/${keycloak.realm}
 
@@ -102,6 +123,7 @@ logging:
     com.digitalasset.payment_service: DEBUG
     org.springframework.security: INFO
     org.springframework.web: INFO
+    org.springframework.mail: INFO  # ⭐ THÊM
     org.hibernate.SQL: DEBUG
     org.hibernate.type.descriptor.sql.BasicBinder: TRACE
   pattern:

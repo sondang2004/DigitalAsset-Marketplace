@@ -25,6 +25,8 @@ public class SecurityConfig {
             "/api/v1/profiles",
             "/api/v1/users",
             "/api/v1/webhooks/stripe",
+            "/api/v1/seller/top-sellers/**",
+            "/api/v1/public/products/top-selling",
             // Swagger
             "/v3/api-docs/**",
             "/swagger-ui/**",

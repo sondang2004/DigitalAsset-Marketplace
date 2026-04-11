@@ -21,4 +21,6 @@ public class OrderResponse {
     private BigDecimal totalAmount;
     private LocalDateTime createdAt;
     private List<LicenseKeyDto> licenses;
+
+    private List<OrderItemResponse>  orderItems;
 }

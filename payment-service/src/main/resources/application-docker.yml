@@ -22,6 +22,23 @@ spring:
         format_sql: true
     show-sql: false
 
+  # ⭐ THÊM CẤU HÌNH MAIL
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    protocol: smtp
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+
   security:
     oauth2:
       resourceserver:
@@ -52,7 +69,9 @@ stripe:
   publishable-key: ${STRIPE_PUBLIC_KEY}
   webhook-secret: ${STRIPE_WEBHOOK_SECRET}
 
+# ⭐ THÊM APP CONFIG
 app:
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}
   jwt:
     issuer: ${keycloak.server-url}/realms/${keycloak.realm}
 
@@ -70,6 +89,7 @@ logging:
     com.digitalasset.payment_service: INFO
     org.springframework.security: INFO
     org.springframework.web: WARN
+    org.springframework.mail: INFO
     org.hibernate.SQL: WARN
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"

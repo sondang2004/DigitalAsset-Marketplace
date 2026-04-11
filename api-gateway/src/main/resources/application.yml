@@ -11,7 +11,7 @@ spring:
         - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials
 
       routes:
-        # ================= PUBLIC ROUTES =================
+        # ================= PUBLIC ROUTES (KHÔNG CẦN TOKEN) =================
 
         # Keycloak OAuth2 / OIDC endpoints
         - id: keycloak-oauth
@@ -45,7 +45,45 @@ spring:
                 redis-rate-limiter.burstCapacity: 20
                 key-resolver: "#{@ipKeyResolver}"
 
-        # ================= AUTHENTICATED ROUTES =================
+        # ✅ Product Service - PUBLIC endpoints (THÊM MỚI)
+        - id: product-service-public
+          uri: lb://product-service
+          predicates:
+            - Path=/product/api/v1/public/**,
+              /product/api/v1/categories,
+              /product/api/v1/recommendations/**,
+              /product/api/v1/public/products/*/preview
+          filters:
+            - StripPrefix=1
+            - name: CircuitBreaker
+              args:
+                name: productService
+                fallbackUri: forward:/fallback/product
+            # ⚠️ KHÔNG CÓ AuthenticationFilter
+
+        # ✅ Payment Service - PUBLIC endpoints (THÊM MỚI)
+        - id: payment-service-public
+          uri: lb://payment-service
+          predicates:
+            - Path=/payment/api/v1/seller/top-sellers/**,
+              /payment/api/v1/public/products/top-selling
+          filters:
+            - StripPrefix=1
+            - name: CircuitBreaker
+              args:
+                name: paymentService
+                fallbackUri: forward:/fallback/payment
+            # ⚠️ KHÔNG CÓ AuthenticationFilter
+
+        - id: download-service-public
+          uri: lb://download-service
+          predicates:
+            - Path=/download/actuator/health,
+              /download/api/v1/downloads/public/**
+          filters:
+            - StripPrefix=1
+
+        # ================= AUTHENTICATED ROUTES (CẦN TOKEN) =================
 
         # Auth Service - PROTECTED endpoints
         - id: auth-service-protected
@@ -66,30 +104,22 @@ spring:
             - Path=/auth/swagger-ui/**,/auth/v3/api-docs/**
           filters:
             - StripPrefix=1
-        # Product Service - PUBLIC endpoints
-        - id: product-service-public
-          uri: lb://product-service
-          predicates:
-            - Path=/api/v1/products/**
-          filters:
-            - name: CircuitBreaker
-              args:
-                name: productService
-                fallbackUri: forward:/fallback/product
 
-        # Product Service - PROTECTED endpoints
+        # Product Service - PROTECTED endpoints (cần token)
         - id: product-service-protected
           uri: lb://product-service
           predicates:
-            - Path=/api/v1/seller/products/**,/api/v1/admin/products/**
+            - Path=/product/api/v1/seller/**,
+              /product/api/v1/admin/**
           filters:
+            - StripPrefix=1
             - name: CircuitBreaker
               args:
                 name: productService
                 fallbackUri: forward:/fallback/product
             - name: AuthenticationFilter
 
-            # ================= USER SERVICE =================
+        # User Service
         - id: user-service
           uri: http://digital-asset-user:8082
           predicates:
@@ -100,13 +130,13 @@ spring:
               args:
                 name: userService
                 fallbackUri: forward:/fallback/user
-#            - name: AuthenticationFilter
+            - name: AuthenticationFilter
 
         # Cart Service
         - id: cart-service
           uri: lb://cart-service
           predicates:
-            - Path=/api/cart/**
+            - Path=/cart/api/**
           filters:
             - StripPrefix=1
             - name: CircuitBreaker
@@ -115,11 +145,12 @@ spring:
                 fallbackUri: forward:/fallback/cart
             - name: AuthenticationFilter
 
-        # Payment Service
-        - id: payment-service
+        # Payment Service - PROTECTED endpoints (cần token)
+        - id: payment-service-protected
           uri: lb://payment-service
           predicates:
-            - Path=/api/payments/**
+            - Path=/payment/api/v1/seller/**,
+              /payment/api/v1/orders/**
           filters:
             - StripPrefix=1
             - name: CircuitBreaker
@@ -129,10 +160,10 @@ spring:
             - name: AuthenticationFilter
 
         # Download Service
-        - id: download-service
+        - id: download-service-protected
           uri: lb://download-service
           predicates:
-            - Path=/api/downloads/**
+            - Path=/download/api/v1/downloads/**
           filters:
             - StripPrefix=1
             - name: CircuitBreaker
