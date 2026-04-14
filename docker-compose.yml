@@ -339,6 +339,8 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      product-service:
+        condition: service_started
       user-service:
         condition: service_started
     networks:

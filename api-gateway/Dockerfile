@@ -1,39 +1,26 @@
-# ======================
-# Stage 1: Build
-# ======================
-FROM eclipse-temurin:21-jdk AS builder
+FROM maven:3.9-eclipse-temurin-21 AS builder
 WORKDIR /app
 
-# Cài Maven thủ công
-RUN apt-get update \
- && apt-get install -y maven \
- && mvn -v
+COPY api-gateway /app/api-gateway
+COPY pom.xml /app
 
-# Copy parent pom
-COPY pom.xml ./parent-pom.xml
-
-# Copy pom của api-gateway
-COPY api-gateway/pom.xml pom.xml
-
-# Resolve dependencies
-RUN mvn dependency:go-offline -B
-
-# Copy source
-COPY api-gateway/src src
-
-# Build jar
+WORKDIR /app/api-gateway
 RUN mvn clean package -DskipTests
 
-# ======================
-# Stage 2: Runtime
-# ======================
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
 RUN addgroup -S spring && adduser -S spring -G spring
 USER spring:spring
 
-COPY --from=builder /app/target/*.jar app.jar
+# 👇 COPY JAR
+COPY --from=builder /app/api-gateway/target/*.jar app.jar
+
+# 👇 QUAN TRỌNG: copy config vào container
+COPY api-gateway/src/main/resources/application.yml /app/application.yml
+COPY api-gateway/src/main/resources/application-docker.yml /app/application-docker.yml
 
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+
+# 👇 ép Spring dùng config ngoài
+ENTRYPOINT ["java", "-jar", "app.jar", "--spring.config.location=file:/app/application.yml,file:/app/application-docker.yml"]
