@@ -14,6 +14,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/seller")
@@ -23,7 +26,17 @@ public class SellerStatsController {
 
     @GetMapping("/stats/{sellerId}")
     public ResponseEntity<ApiResponse<SellerStatsResponse>> getSellerStats(
-            @PathVariable UUID sellerId) {
+            @PathVariable UUID sellerId,
+            @AuthenticationPrincipal Jwt jwt) {
+        
+        if (!sellerId.toString().equals(jwt.getSubject())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.<SellerStatsResponse>builder()
+                            .code(403)
+                            .message("You do not have permission to access stats for this seller")
+                            .build());
+        }
+
         try {
             SellerStatsResponse stats = sellerStatsService.getSellerStats(sellerId);
             ApiResponse<SellerStatsResponse> response = ApiResponse.<SellerStatsResponse>builder()

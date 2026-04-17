@@ -14,6 +14,10 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/seller")
@@ -24,7 +28,14 @@ public class SellerWithdrawalController {
     @PostMapping("/withdrawals")
     public ResponseEntity<ApiResponse<WithdrawalResponse>> requestWithdrawal(
             @RequestParam UUID sellerId,
-            @RequestBody WithdrawalRequest request) {
+            @RequestBody WithdrawalRequest request,
+            @AuthenticationPrincipal Jwt jwt) {
+        
+        if (!sellerId.toString().equals(jwt.getSubject())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error("You do not have permission to request withdrawal for this seller"));
+        }
+
         try {
             WithdrawalResponse withdrawal = sellerWithdrawalService.requestWithdrawal(sellerId, request);
             return ResponseEntity.ok(ApiResponse.success(withdrawal));
@@ -37,7 +48,14 @@ public class SellerWithdrawalController {
     @GetMapping("/withdrawals")
     public ResponseEntity<ApiResponse<Page<WithdrawalResponse>>> getWithdrawalHistory(
             @RequestParam UUID sellerId,
-            @PageableDefault(size = 20) Pageable pageable) {
+            @PageableDefault(size = 20) Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt) {
+        
+        if (!sellerId.toString().equals(jwt.getSubject())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error("You do not have permission to access withdrawal history for this seller"));
+        }
+
         try {
             Page<WithdrawalResponse> history = sellerWithdrawalService.getWithdrawalHistory(sellerId, pageable);
             return ResponseEntity.ok(ApiResponse.success(history));

@@ -8,6 +8,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import org.springframework.http.HttpStatus;
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -18,4 +20,19 @@ public class ApiResponse<T> {
     int code;
     String message;
     T result;
+
+    public static <T> ApiResponse<T> success(T data) {
+        return ApiResponse.<T>builder()
+                .code(HttpStatus.OK.value())
+                .message("Success")
+                .result(data)
+                .build();
+    }
+
+    public static <T> ApiResponse<T> error(String message) {
+        return ApiResponse.<T>builder()
+                .code(HttpStatus.BAD_REQUEST.value())
+                .message(message)
+                .build();
+    }
 }

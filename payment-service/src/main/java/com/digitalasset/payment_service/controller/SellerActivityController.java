@@ -23,16 +23,22 @@ import java.util.UUID;
 public class SellerActivityController {
     private final SellerActivityService sellerActivityService;
 
-    @GetMapping("/activities")
-    public ResponseEntity<ApiResponse<Page<SellerActivityResponse>>> getSellerActivities(
+    @GetMapping("/activity")
+    public ResponseEntity<ApiResponse<Page<SellerActivityResponse>>> getSellerActivity(
             @RequestParam UUID sellerId,
-            @RequestParam(required = false) String type,
-            @PageableDefault(size = 30) Pageable pageable) {
+            @PageableDefault(size = 20) Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt) {
+        
+        if (!sellerId.toString().equals(jwt.getSubject())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error("You do not have permission to access activity for this seller"));
+        }
+
         try {
-            Page<SellerActivityResponse> activities = sellerActivityService.getSellerActivities(sellerId, type, pageable);
-            return ResponseEntity.ok(ApiResponse.success(activities));
+            Page<SellerActivityResponse> activity = sellerActivityService.getSellerActivity(sellerId, pageable);
+            return ResponseEntity.ok(ApiResponse.success(activity));
         } catch (Exception e) {
-            log.error("Error getting seller activities", e);
+            log.error("Error getting seller activity", e);
             return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
         }
     }

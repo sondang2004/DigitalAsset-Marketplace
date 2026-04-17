@@ -52,4 +52,42 @@ public class SellerRevenueController {
             return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
         }
     }
+
+    @GetMapping("/revenue/{sellerId}")
+    public ResponseEntity<ApiResponse<SellerRevenueResponse>> getSellerRevenue(
+            @PathVariable UUID sellerId,
+            @AuthenticationPrincipal Jwt jwt) {
+        
+        if (!sellerId.toString().equals(jwt.getSubject())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error("You do not have permission to access revenue for this seller"));
+        }
+
+        try {
+            SellerRevenueResponse revenue = sellerRevenueService.getSellerRevenue(sellerId);
+            return ResponseEntity.ok(ApiResponse.success(revenue));
+        } catch (Exception e) {
+            log.error("Error getting seller revenue", e);
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
+    @GetMapping("/revenue/{sellerId}/history")
+    public ResponseEntity<ApiResponse<List<SellerRevenueResponse>>> getRevenueHistory(
+            @PathVariable UUID sellerId,
+            @AuthenticationPrincipal Jwt jwt) {
+        
+        if (!sellerId.toString().equals(jwt.getSubject())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error("You do not have permission to access revenue history for this seller"));
+        }
+
+        try {
+            List<SellerRevenueResponse> history = sellerRevenueService.getRevenueHistory(sellerId);
+            return ResponseEntity.ok(ApiResponse.success(history));
+        } catch (Exception e) {
+            log.error("Error getting seller revenue history", e);
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
 }

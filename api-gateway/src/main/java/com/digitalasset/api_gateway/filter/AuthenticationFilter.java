@@ -21,25 +21,22 @@ public class AuthenticationFilter extends AbstractGatewayFilterFactory<Authentic
 
     @Override
     public GatewayFilter apply(Config config) {
-        return (exchange, chain) -> {
-            ServerHttpRequest request = exchange.getRequest();
-            String path = request.getPath().toString();
+        return (exchange, chain) -> org.springframework.security.core.context.ReactiveSecurityContextHolder.getContext()
+                .map(org.springframework.security.core.context.SecurityContext::getAuthentication)
+                .filter(authentication -> authentication instanceof org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken)
+                .cast(org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken.class)
+                .flatMap(jwtAuth -> {
+                    String userId = (String) jwtAuth.getTokenAttributes().get("sub");
+                    log.debug("Extracted userId from JWT: {}", userId);
 
-            log.debug("Authentication filter for path: {}", path);
+                    // Create new request stripping existing X-User-Id and adding the secure one
+                    ServerHttpRequest request = exchange.getRequest().mutate()
+                            .header("X-User-Id", userId)
+                            .build();
 
-            List<String> authHeaders = request.getHeaders().get("Authorization");
-            if (authHeaders == null || authHeaders.isEmpty()) {
-                return unauthorized(exchange, "Missing Authorization token");
-            }
-
-            String authHeader = authHeaders.get(0);
-            if (!authHeader.startsWith("Bearer ")) {
-                return unauthorized(exchange, "Invalid token format");
-            }
-
-            log.debug("Authentication successful for path: {}", path);
-            return chain.filter(exchange);
-        };
+                    return chain.filter(exchange.mutate().request(request).build());
+                })
+                .switchIfEmpty(chain.filter(exchange)); // Fallback if no JWT (e.g., public routes)
     }
 
     private Mono<Void> unauthorized(ServerWebExchange exchange, String message) {

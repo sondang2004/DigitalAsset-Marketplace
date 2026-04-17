@@ -16,6 +16,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/seller")
@@ -27,7 +31,14 @@ public class SellerOrderController {
     public ResponseEntity<ApiResponse<Page<SellerOrderResponse>>> getSellerOrders(
             @RequestParam UUID sellerId,
             @RequestParam(required = false) String status,
-            @PageableDefault(size = 20) Pageable pageable) {
+            @PageableDefault(size = 20) Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt) {
+        
+        if (!sellerId.toString().equals(jwt.getSubject())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error("You do not have permission to access orders for this seller"));
+        }
+
         try {
             Page<SellerOrderResponse> orders = sellerOrderService.getSellerOrders(sellerId, status, pageable);
             return ResponseEntity.ok(ApiResponse.success(orders));

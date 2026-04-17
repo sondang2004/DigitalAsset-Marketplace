@@ -21,7 +21,13 @@ public class SecurityConfig {
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeExchange(exchange -> exchange
-                        .anyExchange().permitAll()
+                        .pathMatchers("/realms/**").permitAll() // Keycloak
+                        .pathMatchers("/**/internal/**").denyAll() // Block internal routes
+                        .pathMatchers("/product/public/**").permitAll() // Example public route
+                        .anyExchange().authenticated()
+                )
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .jwt(org.springframework.security.config.Customizer.withDefaults())
                 )
                 .build();
     }

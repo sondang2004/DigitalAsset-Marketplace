@@ -23,6 +23,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import com.digitalasset.payment_service.service.IdempotencyService;
+
 @RestController
 @RequestMapping("/api/v1/webhooks/stripe")
 @RequiredArgsConstructor
@@ -37,6 +39,7 @@ public class StripeWebhookController {
     private final LicenseGeneratorService licenseGeneratorService;
     private final RevenueDistributionService revenueDistributionService;
     private final SellerStatsUpdateService sellerStatsUpdateService;
+    private final IdempotencyService idempotencyService;
 
     @PostMapping
     @Transactional
@@ -53,7 +56,13 @@ public class StripeWebhookController {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid signature");
         }
 
-        log.info("Received Stripe event: {}", event.getType());
+        log.info("Received Stripe event: {} with ID: {}", event.getType(), event.getId());
+
+        // Deduplication check
+        if (idempotencyService.getRecord(event.getId()).isPresent()) {
+            log.info("Event already processed: {}", event.getId());
+            return ResponseEntity.ok("Success (Duplicate)");
+        }
 
         switch (event.getType()) {
 
@@ -86,6 +95,8 @@ public class StripeWebhookController {
             default:
                 log.info("Unhandled event type: {}", event.getType());
         }
+
+        idempotencyService.saveRecord(event.getId(), "STRIPE_WEBHOOK", "PROCESSED", 200);
 
         return ResponseEntity.ok("Success");
     }
