@@ -47,6 +47,9 @@ public class FileEntity {
     @Column(name = "file_size", nullable = false)
     private Long fileSize;
 
+    @Column(name = "encrypted_asset_key", length = 500)
+    private String encryptedAssetKey;
+
     @Column(name = "original_file_url", length = 1000)
     private String originalFileUrl;
 

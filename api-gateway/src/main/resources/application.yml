@@ -10,6 +10,7 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: ${KEYCLOAK_ISSUER_URI:http://keycloak:8080/realms/digital-asset}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://keycloak:8080/realms/digital-asset/protocol/openid-connect/certs}
 
   cloud:
     gateway:
@@ -21,13 +22,7 @@ spring:
         - id: keycloak
           uri: http://keycloak:8080
           predicates:
-            - Path=/realms/**
-
-        # ================= PRODUCT SERVICE =================
-        - id: product-service
-          uri: http://product-service:8083
-          predicates:
-            - Path=/product/**
+            - Path=/realms/**,/protocol/**,/auth/**
           filters:
             - StripPrefix=0
 
@@ -37,8 +32,16 @@ spring:
           predicates:
             - Path=/user/**
           filters:
-            - StripPrefix=0
-            - AuthenticationFilter
+            - StripPrefix=1
+            - name: AuthenticationFilter
+
+        # ================= PRODUCT SERVICE =================
+        - id: product-service
+          uri: http://product-service:8083
+          predicates:
+            - Path=/product/**
+          filters:
+            - StripPrefix=1
 
         # ================= CART SERVICE =================
         - id: cart-service
@@ -46,8 +49,8 @@ spring:
           predicates:
             - Path=/cart/**
           filters:
-            - StripPrefix=0
-            - AuthenticationFilter
+            - StripPrefix=1
+#            - AuthenticationFilter
 
         # ================= DOWNLOAD SERVICE =================
         - id: download-service
@@ -55,7 +58,7 @@ spring:
           predicates:
             - Path=/download/**
           filters:
-            - StripPrefix=0
+            - StripPrefix=1
 
         # ================= PAYMENT SERVICE =================
         - id: payment-service
@@ -63,7 +66,7 @@ spring:
           predicates:
             - Path=/payment/**
           filters:
-            - StripPrefix=0
+            - StripPrefix=1
 
   data:
     redis:

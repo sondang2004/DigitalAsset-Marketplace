@@ -26,7 +26,7 @@ public class ReviewServiceImpl implements ReviewService {
             throw new RuntimeException("Product not found");
         }
 
-        boolean owned = paymentServiceClient.checkOwnership(productId);
+        boolean owned = paymentServiceClient.checkOwnership(productId, userId);
 
         if (!owned) {
             throw new RuntimeException("User has not purchased this product");

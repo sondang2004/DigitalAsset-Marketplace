@@ -6,6 +6,8 @@ import com.digitalasset.cart_service.usecase.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -28,14 +30,10 @@ public class CartController {
         private final RemoveCouponUseCase removeCouponUseCase;
         private final EstimateCheckoutUseCase estimateCheckoutUseCase;
 
-        // TODO: In real environment, extract userId from Jwt token
-        // (@AuthenticationPrincipal Jwt principal).
-        // Using @RequestHeader("X-User-Id") for simplicity in microservice context if
-        // Gateway strips it, or we mock it.
-
         @GetMapping
-        public ResponseEntity<ApiResponse<CartResponse>> getCart(@RequestHeader("X-User-Id") String userId) {
-                return ResponseEntity.ok(ApiResponse.<CartResponse>builder()
+        public ResponseEntity<ApiResponse<CartResponse>> getCart(@AuthenticationPrincipal Jwt jwt) {
+            String userId = jwt.getSubject();
+            return ResponseEntity.ok(ApiResponse.<CartResponse>builder()
                                 .code(HttpStatus.OK.value())
                                 .message("Success")
                                 .result(getCartUseCase.getCart(userId))
@@ -43,9 +41,11 @@ public class CartController {
         }
 
         @PostMapping("/items")
-        public ResponseEntity<ApiResponse<CartResponse>> addItem(@RequestHeader("X-User-Id") String userId,
+        public ResponseEntity<ApiResponse<CartResponse>> addItem(
+                        @AuthenticationPrincipal Jwt jwt,
                         @RequestBody AddItemRequest request) {
-                return ResponseEntity.ok(ApiResponse.<CartResponse>builder()
+            String userId = jwt.getSubject();
+            return ResponseEntity.ok(ApiResponse.<CartResponse>builder()
                                 .code(HttpStatus.OK.value())
                                 .message("Success")
                                 .result(addToCartUseCase.addProduct(userId, request.getProductId()))
@@ -53,9 +53,10 @@ public class CartController {
         }
 
         @DeleteMapping("/items/{productId}")
-        public ResponseEntity<ApiResponse<CartResponse>> removeItem(@RequestHeader("X-User-Id") String userId,
+        public ResponseEntity<ApiResponse<CartResponse>> removeItem(@AuthenticationPrincipal Jwt jwt,
                         @PathVariable UUID productId) {
-                return ResponseEntity.ok(ApiResponse.<CartResponse>builder()
+            String userId = jwt.getSubject();
+            return ResponseEntity.ok(ApiResponse.<CartResponse>builder()
                                 .code(HttpStatus.OK.value())
                                 .message("Success")
                                 .result(removeItemUseCase.removeItem(userId, productId))
@@ -63,9 +64,10 @@ public class CartController {
         }
 
         @PutMapping("/sync")
-        public ResponseEntity<ApiResponse<CartResponse>> syncCart(@RequestHeader("X-User-Id") String userId,
+        public ResponseEntity<ApiResponse<CartResponse>> syncCart(@AuthenticationPrincipal Jwt jwt,
                         @RequestBody SyncCartPayload payload) {
-                return ResponseEntity.ok(ApiResponse.<CartResponse>builder()
+            String userId = jwt.getSubject();
+            return ResponseEntity.ok(ApiResponse.<CartResponse>builder()
                                 .code(HttpStatus.OK.value())
                                 .message("Success")
                                 .result(syncCartUseCase.syncGuestCart(userId, payload))
@@ -73,8 +75,9 @@ public class CartController {
         }
 
         @PostMapping("/validate")
-        public ResponseEntity<ApiResponse<ValidationReport>> validateCart(@RequestHeader("X-User-Id") String userId) {
-                return ResponseEntity.ok(ApiResponse.<ValidationReport>builder()
+        public ResponseEntity<ApiResponse<ValidationReport>> validateCart(@AuthenticationPrincipal Jwt jwt) {
+            String userId = jwt.getSubject();
+            return ResponseEntity.ok(ApiResponse.<ValidationReport>builder()
                                 .code(HttpStatus.OK.value())
                                 .message("Success")
                                 .result(validateCartUseCase.validateCart(userId))
@@ -83,8 +86,9 @@ public class CartController {
 
         @PostMapping("/checkout")
         public ResponseEntity<ApiResponse<CheckoutPayload>> proceedToCheckout(
-                        @RequestHeader("X-User-Id") String userId) {
-                return ResponseEntity.ok(ApiResponse.<CheckoutPayload>builder()
+                @AuthenticationPrincipal Jwt jwt) {
+            String userId = jwt.getSubject();
+            return ResponseEntity.ok(ApiResponse.<CheckoutPayload>builder()
                                 .code(HttpStatus.OK.value())
                                 .message("Success")
                                 .result(checkoutUseCase.proceedToCheckout(userId))
@@ -93,10 +97,10 @@ public class CartController {
 
         @DeleteMapping
         public ResponseEntity<ApiResponse<Void>> clearCart(
-                        @RequestHeader("X-User-Id") String userId) {
-
-                clearCartUseCase.clear(userId);
-                return ResponseEntity.ok(ApiResponse.<Void>builder()
+                @AuthenticationPrincipal Jwt jwt) {
+            String userId = jwt.getSubject();
+            clearCartUseCase.clear(userId);
+            return ResponseEntity.ok(ApiResponse.<Void>builder()
                                 .code(HttpStatus.OK.value())
                                 .message("Success")
                                 .result(null)
@@ -105,11 +109,11 @@ public class CartController {
 
         @PatchMapping("/items/{productId}/selection")
         public ResponseEntity<ApiResponse<CartResponse>> toggleSelection(
-                        @RequestHeader("X-User-Id") String userId,
-                        @PathVariable UUID productId,
-                        @RequestBody ToggleSelectionRequest request) {
-
-                return ResponseEntity.ok(ApiResponse.<CartResponse>builder()
+                @AuthenticationPrincipal Jwt jwt,
+                @PathVariable UUID productId,
+                @RequestBody ToggleSelectionRequest request) {
+            String userId = jwt.getSubject();
+            return ResponseEntity.ok(ApiResponse.<CartResponse>builder()
                                 .code(HttpStatus.OK.value())
                                 .message("Success")
                                 .result(toggleSelectionUseCase.toggle(userId, productId, request.isSelected()))
@@ -118,9 +122,9 @@ public class CartController {
 
         @PostMapping("/refresh")
         public ResponseEntity<ApiResponse<CartResponse>> refreshCart(
-                        @RequestHeader("X-User-Id") String userId) {
-
-                return ResponseEntity.ok(ApiResponse.<CartResponse>builder()
+                @AuthenticationPrincipal Jwt jwt) {
+            String userId = jwt.getSubject();
+            return ResponseEntity.ok(ApiResponse.<CartResponse>builder()
                                 .code(HttpStatus.OK.value())
                                 .message("Success")
                                 .result(refreshCartUseCase.refresh(userId))
@@ -129,10 +133,10 @@ public class CartController {
 
         @PostMapping("/coupon")
         public ResponseEntity<ApiResponse<CartResponse>> applyCoupon(
-                        @RequestHeader("X-User-Id") String userId,
-                        @RequestBody ApplyCouponRequest request) {
-
-                return ResponseEntity.ok(ApiResponse.<CartResponse>builder()
+                @AuthenticationPrincipal Jwt jwt,
+                @RequestBody ApplyCouponRequest request) {
+            String userId = jwt.getSubject();
+            return ResponseEntity.ok(ApiResponse.<CartResponse>builder()
                                 .code(HttpStatus.OK.value())
                                 .message("Success")
                                 .result(applyCouponUseCase.apply(userId, request.getCouponCode()))
@@ -141,9 +145,9 @@ public class CartController {
 
         @DeleteMapping("/coupon")
         public ResponseEntity<ApiResponse<CartResponse>> removeCoupon(
-                        @RequestHeader("X-User-Id") String userId) {
-
-                return ResponseEntity.ok(ApiResponse.<CartResponse>builder()
+                @AuthenticationPrincipal Jwt jwt) {
+            String userId = jwt.getSubject();
+            return ResponseEntity.ok(ApiResponse.<CartResponse>builder()
                                 .code(HttpStatus.OK.value())
                                 .message("Success")
                                 .result(removeCouponUseCase.remove(userId))
@@ -152,9 +156,9 @@ public class CartController {
 
         @GetMapping("/estimate")
         public ResponseEntity<ApiResponse<CartEstimateResponse>> estimateCheckout(
-                        @RequestHeader("X-User-Id") String userId) {
-
-                return ResponseEntity.ok(ApiResponse.<CartEstimateResponse>builder()
+                @AuthenticationPrincipal Jwt jwt) {
+            String userId = jwt.getSubject();
+            return ResponseEntity.ok(ApiResponse.<CartEstimateResponse>builder()
                                 .code(HttpStatus.OK.value())
                                 .message("Success")
                                 .result(estimateCheckoutUseCase.estimate(userId))

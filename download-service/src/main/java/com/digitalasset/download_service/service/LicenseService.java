@@ -44,7 +44,7 @@ public class LicenseService {
      */
     private Mono<Boolean> checkOwnership(UUID userId, UUID productId) {
         return Mono.fromCallable(() -> {
-            ApiResponse<Boolean> response = paymentServiceClient.checkOwnership(productId);
+            ApiResponse<Boolean> response = paymentServiceClient.checkOwnership(productId, userId.toString());
             boolean owned = response != null && response.isSuccess() && Boolean.TRUE.equals(response.getResult());
             log.debug("Ownership check for user {} product {}: {}", userId, productId, owned);
             return owned;

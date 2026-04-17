@@ -4,6 +4,16 @@ server:
     context-path: /payment
 
 spring:
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connectTimeout: 5000
+            readTimeout: 5000
+      circuitbreaker:
+        enabled: true
+
   application:
     name: payment-service
 
@@ -52,6 +62,7 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: ${keycloak.server-url}/realms/${keycloak.realm}
+          jwk-set-uri: ${keycloak.server-url}/realms/${keycloak.realm}/protocol/openid-connect/certs
 
   sql:
     init:

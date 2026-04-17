@@ -22,34 +22,18 @@ public class AuthenticationFilter extends AbstractGatewayFilterFactory<Authentic
     @Override
     public GatewayFilter apply(Config config) {
         return (exchange, chain) -> {
-            ServerHttpRequest request = exchange.getRequest();
-            String path = request.getPath().toString();
+            String path = exchange.getRequest().getPath().toString();
 
-            log.debug("Authentication filter for path: {}", path);
-
-            List<String> authHeaders = request.getHeaders().get("Authorization");
-            if (authHeaders == null || authHeaders.isEmpty()) {
-                return unauthorized(exchange, "Missing Authorization token");
+            // Chỉ log, không reject (vì OAuth2 đã xử lý)
+            String authHeader = exchange.getRequest().getHeaders().getFirst("Authorization");
+            if (authHeader != null && authHeader.startsWith("Bearer ")) {
+                log.debug("Request to {} with JWT token", path);
+            } else {
+                log.debug("Request to {} without JWT token", path);
             }
 
-            String authHeader = authHeaders.get(0);
-            if (!authHeader.startsWith("Bearer ")) {
-                return unauthorized(exchange, "Invalid token format");
-            }
-
-            log.debug("Authentication successful for path: {}", path);
             return chain.filter(exchange);
         };
-    }
-
-    private Mono<Void> unauthorized(ServerWebExchange exchange, String message) {
-        exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
-        exchange.getResponse().getHeaders().add("Content-Type", "application/json");
-
-        String body = String.format("{\"error\": \"Unauthorized\", \"message\": \"%s\", \"timestamp\": %d}", message, System.currentTimeMillis());
-        return exchange.getResponse().writeWith(
-                Mono.just(exchange.getResponse().bufferFactory().wrap(body.getBytes()))
-        );
     }
 
     public static class Config {
