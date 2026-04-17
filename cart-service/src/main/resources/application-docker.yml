@@ -24,6 +24,7 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: ${KEYCLOAK_SERVER_URL:http://keycloak:8080}/realms/${KEYCLOAK_REALM:digital-asset}
+          jwk-set-uri: ${keycloak.server-url}/realms/${keycloak.realm}/protocol/openid-connect/certs
 
 # Keycloak Docker config
 keycloak:

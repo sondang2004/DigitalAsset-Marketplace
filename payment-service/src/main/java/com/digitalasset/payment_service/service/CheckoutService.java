@@ -37,7 +37,7 @@ public class CheckoutService {
     @Transactional
     public OrderResponse processCheckout(String userId) {
         // 1. Get cart items
-        ApiResponse<CheckoutPayload> cartResponse = cartServiceClient.proceedToCheckout(userId);
+        ApiResponse<CheckoutPayload> cartResponse = cartServiceClient.proceedToCheckout();
         if (cartResponse.getCode() != 200 || cartResponse.getResult() == null) {
             throw new IllegalStateException("Failed to process cart for checkout: " + cartResponse.getMessage());
         }

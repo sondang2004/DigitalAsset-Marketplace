@@ -1,31 +1,32 @@
 package com.digitalasset.download_service.service;
 
+import com.digitalasset.download_service.client.UserServiceClient;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.UUID;
 
+@Slf4j
 @Service
 public class FraudDetectionService {
 
     private final ReactiveRedisTemplate<String, String> redisTemplate;
+    private final UserServiceClient userServiceClient;
 
     // Risk thresholds
     private static final double SUSPEND_THRESHOLD = 0.9;
     private static final double BLOCK_THRESHOLD = 0.7;
 
-    public FraudDetectionService(ReactiveRedisTemplate<String, String> redisTemplate) {
+    public FraudDetectionService(ReactiveRedisTemplate<String, String> redisTemplate,
+                                 UserServiceClient userServiceClient) {
         this.redisTemplate = redisTemplate;
+        this.userServiceClient = userServiceClient;
     }
 
-    /**
-     * Records a download attempt's IP and evaluates the risk score based on IP
-     * velocity.
-     *
-     * @return Risk Score (0.0 to 1.0)
-     */
     public Mono<Double> evaluateRisk(UUID userId, String ipAddress, String deviceFingerprint) {
         String ipVelocityKey = "fraud:ip_velocity:" + userId.toString();
         String deviceVelocityKey = "fraud:device_velocity:" + userId.toString();
@@ -34,12 +35,20 @@ public class FraudDetectionService {
         return Mono.zip(
                 trackAndCountMetrics(ipVelocityKey, ipAddress),
                 trackAndCountMetrics(deviceVelocityKey, deviceFingerprint),
-                trackFrequency(freqKey)).map(tuple -> {
+                trackFrequency(freqKey)
+        ).flatMap(tuple -> {
             long uniqueIps = tuple.getT1();
             long uniqueDevices = tuple.getT2();
             long frequency = tuple.getT3();
 
-            return calculateRiskScore(uniqueIps, uniqueDevices, frequency);
+            double riskScore = calculateRiskScore(uniqueIps, uniqueDevices, frequency);
+
+            if (riskScore > SUSPEND_THRESHOLD) {
+                log.warn("Auto-suspending user {} due to high risk score: {}", userId, riskScore);
+                return suspendUser(userId).thenReturn(riskScore);
+            }
+
+            return Mono.just(riskScore);
         });
     }
 
@@ -83,5 +92,18 @@ public class FraudDetectionService {
             score += 0.3;
 
         return Math.min(score, 1.0);
+    }
+
+    private Mono<Void> suspendUser(UUID userId) {
+        return Mono.fromRunnable(() -> {
+            try {
+                userServiceClient.suspendUser(userId.toString(), Map.of(
+                        "reason", "Auto-suspended due to suspicious activity (risk score > " + SUSPEND_THRESHOLD + ")"
+                ));
+                log.info("User {} suspended automatically", userId);
+            } catch (Exception e) {
+                log.error("Failed to auto-suspend user {}", userId, e);
+            }
+        });
     }
 }

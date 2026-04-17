@@ -15,7 +15,8 @@ import java.util.UUID;
 public interface PaymentServiceClient {
     @GetMapping("/api/v1/orders/ownership")
     Boolean checkOwnership(
-            @RequestParam UUID productId
+            @RequestParam UUID productId,
+            @RequestParam String userId
     );
 
     @GetMapping("/api/v1/orders/history/{userId}")

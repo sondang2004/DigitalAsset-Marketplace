@@ -1,5 +1,6 @@
 package com.digitalasset.payment_service.client;
 
+import com.digitalasset.payment_service.client.fallback.ProductServiceFallback;
 import com.digitalasset.payment_service.dto.external.ProductResponse;
 import com.digitalasset.payment_service.dto.response.ApiResponse;
 import com.digitalasset.payment_service.dto.response.OwnershipResponse;
@@ -10,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.UUID;
 
-@FeignClient(name = "product-service", url = "${product-service.url}")
+@FeignClient(name = "product-service", url = "${product-service.url}", fallback = ProductServiceFallback.class )
 public interface ProductServiceClient {
 
     @GetMapping("/api/v1/public/products/{id}")

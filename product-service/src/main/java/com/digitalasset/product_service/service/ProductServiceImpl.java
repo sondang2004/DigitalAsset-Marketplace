@@ -164,15 +164,15 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional(readOnly = true)
     public OwnershipResponse checkOwnership(String userId, UUID productId) {
-        boolean owned = paymentServiceClient.checkOwnership(productId);
+        boolean owned = paymentServiceClient.checkOwnership(productId, userId);
         return new OwnershipResponse(owned);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public boolean hasUserPurchasedProduct(UUID productId, String userId) {  // ⭐ Đổi tên method
+    public boolean hasUserPurchasedProduct(UUID productId, String userId) {
         try {
-            Boolean owned = paymentServiceClient.checkOwnership(productId);  // ⭐ userId trước, productId sau
+            Boolean owned = paymentServiceClient.checkOwnership(productId, userId);
             log.debug("User {} owns product {}: {}", userId, productId, owned);
             return Boolean.TRUE.equals(owned);
         } catch (Exception e) {

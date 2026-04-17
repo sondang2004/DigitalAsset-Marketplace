@@ -39,16 +39,6 @@ public class AuthenticationFilter extends AbstractGatewayFilterFactory<Authentic
                 .switchIfEmpty(chain.filter(exchange)); // Fallback if no JWT (e.g., public routes)
     }
 
-    private Mono<Void> unauthorized(ServerWebExchange exchange, String message) {
-        exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
-        exchange.getResponse().getHeaders().add("Content-Type", "application/json");
-
-        String body = String.format("{\"error\": \"Unauthorized\", \"message\": \"%s\", \"timestamp\": %d}", message, System.currentTimeMillis());
-        return exchange.getResponse().writeWith(
-                Mono.just(exchange.getResponse().bufferFactory().wrap(body.getBytes()))
-        );
-    }
-
     public static class Config {
         // Configuration properties if needed
     }

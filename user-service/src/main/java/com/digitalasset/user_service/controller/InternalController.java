@@ -16,6 +16,7 @@ public class InternalController {
 
     @PostMapping("/user-context")
     public ResponseEntity<UserContextResponse> evaluateContext(@RequestBody UserContextRequest request) {
-        return ResponseEntity.ok(decisionEngine.evaluateAccess(request));
+        UserContextResponse response = decisionEngine.evaluateAccess(request);
+        return ResponseEntity.ok(response);
     }
 }
