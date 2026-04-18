@@ -11,7 +11,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -29,7 +32,14 @@ public class SellerRevenueController {
             @RequestParam UUID sellerId,
             @RequestParam(defaultValue = "MONTH") String period,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @AuthenticationPrincipal Jwt jwt) {
+        
+        if (!sellerId.toString().equals(jwt.getSubject())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error("You do not have permission to access revenue for this seller"));
+        }
+
         try {
             RevenueStatsResponse stats = sellerRevenueService.getRevenueStats(sellerId, period, startDate, endDate);
             return ResponseEntity.ok(ApiResponse.success(stats));
@@ -43,7 +53,14 @@ public class SellerRevenueController {
     public ResponseEntity<ApiResponse<List<DailyRevenueResponse>>> getDailyRevenue(
             @RequestParam UUID sellerId,
             @RequestParam int year,
-            @RequestParam int month) {
+            @RequestParam int month,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        if (!sellerId.toString().equals(jwt.getSubject())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error("You do not have permission to access daily revenue for this seller"));
+        }
+
         try {
             List<DailyRevenueResponse> dailyRevenue = sellerRevenueService.getDailyRevenue(sellerId, year, month);
             return ResponseEntity.ok(ApiResponse.success(dailyRevenue));
@@ -52,42 +69,4 @@ public class SellerRevenueController {
             return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
         }
     }
-
-//    @GetMapping("/revenue/{sellerId}")
-//    public ResponseEntity<ApiResponse<SellerRevenueResponse>> getSellerRevenue(
-//            @PathVariable UUID sellerId,
-//            @AuthenticationPrincipal Jwt jwt) {
-//
-//        if (!sellerId.toString().equals(jwt.getSubject())) {
-//            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-//                    .body(ApiResponse.error("You do not have permission to access revenue for this seller"));
-//        }
-//
-//        try {
-//            SellerRevenueResponse revenue = sellerRevenueService.getSellerRevenue(sellerId);
-//            return ResponseEntity.ok(ApiResponse.success(revenue));
-//        } catch (Exception e) {
-//            log.error("Error getting seller revenue", e);
-//            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
-//        }
-//    }
-//
-//    @GetMapping("/revenue/{sellerId}/history")
-//    public ResponseEntity<ApiResponse<List<SellerRevenueResponse>>> getRevenueHistory(
-//            @PathVariable UUID sellerId,
-//            @AuthenticationPrincipal Jwt jwt) {
-//
-//        if (!sellerId.toString().equals(jwt.getSubject())) {
-//            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-//                    .body(ApiResponse.error("You do not have permission to access revenue history for this seller"));
-//        }
-//
-//        try {
-//            List<SellerRevenueResponse> history = sellerRevenueService.getRevenueHistory(sellerId);
-//            return ResponseEntity.ok(ApiResponse.success(history));
-//        } catch (Exception e) {
-//            log.error("Error getting seller revenue history", e);
-//            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
-//        }
-//    }
 }
