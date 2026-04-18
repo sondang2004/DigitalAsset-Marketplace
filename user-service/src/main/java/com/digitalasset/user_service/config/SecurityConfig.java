@@ -22,7 +22,7 @@ public class SecurityConfig {
             "/api/v1/profiles",
             "/api/v1/users",
             "/actuator/health",
-            "/internal/**",
+//            "/internal/**",
             // Swagger
             "/v3/api-docs/**",
             "/swagger-ui/**",
@@ -37,6 +37,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
+                        .requestMatchers("/internal/**").hasAuthority("ADMIN")
                         .anyRequest().authenticated()
                 )
                 .oauth2ResourceServer((oauth2) -> oauth2

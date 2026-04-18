@@ -26,10 +26,10 @@ public class LicenseService {
      * Kiểm tra ownership và download limits
      * @return Mono<Boolean> true nếu hợp lệ, false nếu không
      */
-    public Mono<Boolean> validateLicense(UUID userId, UUID productId) {
+    public Mono<Boolean> validateLicense(UUID userId, UUID productId, String token) {
         log.info("Validating license for user: {}, product: {}", userId, productId);
 
-        return checkOwnership(userId, productId)
+        return checkOwnership(userId, productId, token)
                 .flatMap(owned -> {
                     if (!owned) {
                         log.warn("User {} does not own product {}", userId, productId);
@@ -42,9 +42,9 @@ public class LicenseService {
     /**
      * Kiểm tra ownership qua payment-service
      */
-    private Mono<Boolean> checkOwnership(UUID userId, UUID productId) {
+    private Mono<Boolean> checkOwnership(UUID userId, UUID productId, String token) {
         return Mono.fromCallable(() -> {
-            ApiResponse<Boolean> response = paymentServiceClient.checkOwnership(productId, userId.toString());
+            ApiResponse<Boolean> response = paymentServiceClient.checkOwnership(productId, userId.toString(), "Bearer " + token);
             boolean owned = response != null && response.isSuccess() && Boolean.TRUE.equals(response.getResult());
             log.debug("Ownership check for user {} product {}: {}", userId, productId, owned);
             return owned;

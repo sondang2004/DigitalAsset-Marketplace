@@ -77,6 +77,10 @@ management:
     health:
       show-details: always
 
+  health:
+    mail:
+      enabled: false
+
 # Logging
 logging:
   level:

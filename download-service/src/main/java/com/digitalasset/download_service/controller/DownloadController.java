@@ -30,17 +30,18 @@ public class DownloadController {
     @PostMapping("/{productId}/request")
     public Mono<ResponseEntity<Map<String, String>>> requestDownloadToken(
             @PathVariable UUID productId,
-            @AuthenticationPrincipal Jwt jwt,  // ⭐ Lấy userId từ JWT
+            @AuthenticationPrincipal Jwt jwt,
             @RequestHeader(value = HttpHeaders.USER_AGENT, defaultValue = "Unknown") String userAgent,
             @RequestHeader(value = "X-OS", defaultValue = "Unknown") String os,
             @RequestHeader(value = "X-Resolution", defaultValue = "Unknown") String resolution,
             @RequestHeader(value = "X-Forwarded-For", defaultValue = "127.0.0.1") String ipAddress) {
 
-        UUID userId = UUID.fromString(jwt.getSubject());  // ⭐ Lấy từ JWT
+        UUID userId = UUID.fromString(jwt.getSubject());
+        String token = jwt.getTokenValue();   // ← lấy token string
         String deviceFingerprint = fingerprintGenerator.generateFingerprint(userAgent, os, resolution, ipAddress);
 
-        return downloadService.requestDownloadToken(userId, productId, ipAddress, deviceFingerprint)
-                .map(token -> ResponseEntity.ok(Map.of("token", token)))
+        return downloadService.requestDownloadToken(userId, productId, ipAddress, deviceFingerprint, token)
+                .map(t -> ResponseEntity.ok(Map.of("token", t)))
                 .onErrorResume(e -> Mono.just(ResponseEntity.status(403).body(Map.of("error", e.getMessage()))));
     }
 

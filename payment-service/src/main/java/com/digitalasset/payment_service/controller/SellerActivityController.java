@@ -8,13 +8,21 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @Slf4j
 @RestController
@@ -23,22 +31,23 @@ import java.util.UUID;
 public class SellerActivityController {
     private final SellerActivityService sellerActivityService;
 
-    @GetMapping("/activity")
-    public ResponseEntity<ApiResponse<Page<SellerActivityResponse>>> getSellerActivity(
+    @GetMapping("/activities")
+    public ResponseEntity<ApiResponse<Page<SellerActivityResponse>>> getSellerActivities(
             @RequestParam UUID sellerId,
-            @PageableDefault(size = 20) Pageable pageable,
+            @RequestParam(required = false) String type,
+            @PageableDefault(size = 30) Pageable pageable,
             @AuthenticationPrincipal Jwt jwt) {
-        
+
         if (!sellerId.toString().equals(jwt.getSubject())) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(ApiResponse.error("You do not have permission to access activity for this seller"));
         }
 
         try {
-            Page<SellerActivityResponse> activity = sellerActivityService.getSellerActivity(sellerId, pageable);
-            return ResponseEntity.ok(ApiResponse.success(activity));
+            Page<SellerActivityResponse> activities = sellerActivityService.getSellerActivities(sellerId, type, pageable);
+            return ResponseEntity.ok(ApiResponse.success(activities));
         } catch (Exception e) {
-            log.error("Error getting seller activity", e);
+            log.error("Error getting seller activities", e);
             return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
         }
     }
