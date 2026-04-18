@@ -34,12 +34,12 @@ public class DownloadService {
     private final TokenService tokenService;
     private final KmsService kmsService;
 
-    public Mono<String> requestDownloadToken(UUID userId, UUID productId, String ipAddress, String deviceFingerprint) {
+    public Mono<String> requestDownloadToken(UUID userId, UUID productId, String ipAddress, String deviceFingerprint, String token) {
         log.info("Requesting download token for user: {}, product: {}", userId, productId);
 
-        return verifyPreconditions(userId, productId, ipAddress, deviceFingerprint)
+        return verifyPreconditions(userId, productId, ipAddress, deviceFingerprint, token)
                 .map(valid -> tokenService.generateToken(userId, productId, ipAddress, deviceFingerprint, 3600))
-                .doOnSuccess(token -> logDownloadActivity(userId, productId, ipAddress, deviceFingerprint, "TOKEN_ISSUED").subscribe())
+                .doOnSuccess(t -> logDownloadActivity(userId, productId, ipAddress, deviceFingerprint, "TOKEN_ISSUED").subscribe())
                 .doOnError(e -> logDownloadActivity(userId, productId, ipAddress, deviceFingerprint, "TOKEN_FAILED: " + e.getMessage()).subscribe());
     }
 
@@ -58,11 +58,12 @@ public class DownloadService {
                 .doOnError(e -> logDownloadActivity(userId, productId, ipAddress, deviceFingerprint, "STREAM_FAILED: " + e.getMessage()).subscribe());
     }
 
-    private Mono<Boolean> verifyPreconditions(UUID userId, UUID productId, String ipAddress, String deviceFingerprint) {
+    private Mono<Boolean> verifyPreconditions(UUID userId, UUID productId, String ipAddress,
+                                              String deviceFingerprint, String token) {
         log.info("Verifying preconditions for user: {}, product: {}", userId, productId);
 
-        // 1. Verify Ownership & Download Limits
-        Mono<Boolean> licenseCheck = licenseService.validateLicense(userId, productId)
+        // Truyền token vào licenseService
+        Mono<Boolean> licenseCheck = licenseService.validateLicense(userId, productId, token)
                 .flatMap(valid -> {
                     if (!valid) {
                         return Mono.error(new RuntimeException("Access Denied: You do not own this product or download limit exceeded."));
@@ -70,10 +71,8 @@ public class DownloadService {
                     return Mono.just(true);
                 });
 
-        // 2. Fraud Detection
         Mono<Boolean> fraudCheck = fraudDetectionService.evaluateRisk(userId, ipAddress, deviceFingerprint)
                 .flatMap(score -> {
-                    log.debug("Risk score for user {}: {}", userId, score);
                     if (score > 0.9) return Mono.error(new RuntimeException("Account Suspended due to suspicious activity."));
                     if (score > 0.7) return Mono.error(new RuntimeException("Download Blocked: Unusual activity detected."));
                     return Mono.just(true);

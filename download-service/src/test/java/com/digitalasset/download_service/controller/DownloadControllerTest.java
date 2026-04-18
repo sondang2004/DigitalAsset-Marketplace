@@ -9,17 +9,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.core.io.buffer.DataBuffer;
-import org.springframework.core.io.buffer.DefaultDataBufferFactory;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -32,6 +28,9 @@ public class DownloadControllerTest {
 
     @Mock
     private DeviceFingerprintGenerator fingerprintGenerator;
+
+    @Mock
+    private Jwt jwt;   // ← thêm mock Jwt
 
     @InjectMocks
     private DownloadController downloadController;
@@ -46,13 +45,20 @@ public class DownloadControllerTest {
     @Test
     void testRequestDownloadTokenSuccess() {
         UUID productId = UUID.randomUUID();
-        String mockToken = "mock-token-123";
+        String mockTokenValue = "mock-jwt-token";
+        String expectedDownloadToken = "download-token-123";
+
+        // Mock Jwt
+        when(jwt.getSubject()).thenReturn("123e4567-e89b-12d3-a456-426614174000");
+        when(jwt.getTokenValue()).thenReturn(mockTokenValue);
 
         when(fingerprintGenerator.generateFingerprint(anyString(), anyString(), anyString(), anyString()))
                 .thenReturn("mock-fingerprint");
 
-        when(downloadService.requestDownloadToken(any(UUID.class), any(UUID.class), anyString(), anyString()))
-                .thenReturn(reactor.core.publisher.Mono.just(mockToken));
+        // Mock service với 5 tham số (bao gồm token)
+        when(downloadService.requestDownloadToken(
+                any(UUID.class), any(UUID.class), anyString(), anyString(), anyString()))
+                .thenReturn(Mono.just(expectedDownloadToken));
 
         webTestClient.post()
                 .uri("/api/v1/downloads/{productId}/request", productId)
@@ -62,18 +68,22 @@ public class DownloadControllerTest {
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
-                .jsonPath("$.token").isEqualTo(mockToken);
+                .jsonPath("$.token").isEqualTo(expectedDownloadToken);
     }
 
     @Test
     void testRequestDownloadTokenForbidden() {
         UUID productId = UUID.randomUUID();
+        String mockTokenValue = "mock-jwt-token";
 
+        when(jwt.getSubject()).thenReturn("123e4567-e89b-12d3-a456-426614174000");
+        when(jwt.getTokenValue()).thenReturn(mockTokenValue);
         when(fingerprintGenerator.generateFingerprint(anyString(), anyString(), anyString(), anyString()))
                 .thenReturn("mock-fingerprint");
 
-        when(downloadService.requestDownloadToken(any(UUID.class), any(UUID.class), anyString(), anyString()))
-                .thenReturn(reactor.core.publisher.Mono.error(new RuntimeException("Access Denied")));
+        when(downloadService.requestDownloadToken(
+                any(UUID.class), any(UUID.class), anyString(), anyString(), anyString()))
+                .thenReturn(Mono.error(new RuntimeException("Access Denied")));
 
         webTestClient.post()
                 .uri("/api/v1/downloads/{productId}/request", productId)

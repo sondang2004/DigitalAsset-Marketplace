@@ -5,6 +5,9 @@ import org.springframework.cloud.gateway.filter.GatewayFilter;
 import org.springframework.cloud.gateway.filter.factory.AbstractGatewayFilterFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.security.core.context.ReactiveSecurityContextHolder;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
@@ -21,22 +24,21 @@ public class AuthenticationFilter extends AbstractGatewayFilterFactory<Authentic
 
     @Override
     public GatewayFilter apply(Config config) {
-        return (exchange, chain) -> org.springframework.security.core.context.ReactiveSecurityContextHolder.getContext()
-                .map(org.springframework.security.core.context.SecurityContext::getAuthentication)
-                .filter(authentication -> authentication instanceof org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken)
-                .cast(org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken.class)
-                .flatMap(jwtAuth -> {
-                    String userId = (String) jwtAuth.getTokenAttributes().get("sub");
-                    log.debug("Extracted userId from JWT: {}", userId);
+        return (exchange, chain) ->
+                ReactiveSecurityContextHolder.getContext()
+                        .map(SecurityContext::getAuthentication)
+                        .filter(auth -> auth instanceof JwtAuthenticationToken)
+                        .cast(JwtAuthenticationToken.class)
+                        .flatMap(jwtAuth -> {
+                            String userId = jwtAuth.getToken().getSubject();
 
-                    // Create new request stripping existing X-User-Id and adding the secure one
-                    ServerHttpRequest request = exchange.getRequest().mutate()
-                            .header("X-User-Id", userId)
-                            .build();
+                            ServerHttpRequest mutated = exchange.getRequest().mutate()
+                                    .headers(headers -> headers.set("X-User-Id", userId))
+                                    .build();
 
-                    return chain.filter(exchange.mutate().request(request).build());
-                })
-                .switchIfEmpty(chain.filter(exchange)); // Fallback if no JWT (e.g., public routes)
+                            return chain.filter(exchange.mutate().request(mutated).build());
+                        })
+                        .switchIfEmpty(Mono.defer(() -> chain.filter(exchange))); // 🔥 QUAN TRỌNG
     }
 
     public static class Config {

@@ -37,7 +37,7 @@ public class SellerActivityController {
             @RequestParam(required = false) String type,
             @PageableDefault(size = 30) Pageable pageable,
             @AuthenticationPrincipal Jwt jwt) {
-        
+
         if (!sellerId.toString().equals(jwt.getSubject())) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(ApiResponse.error("You do not have permission to access activity for this seller"));

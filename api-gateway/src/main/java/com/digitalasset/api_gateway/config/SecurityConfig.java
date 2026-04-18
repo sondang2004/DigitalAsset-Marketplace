@@ -22,17 +22,32 @@ public class SecurityConfig {
     public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
         return http
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
-                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+//                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeExchange(exchange -> exchange
-                        .pathMatchers("/**/internal/**").denyAll() // Block internal routes
+                        .pathMatchers("/internal/**").denyAll() // Block internal routes
                         .pathMatchers(
                                 "/actuator/health",
                                 "/actuator/info",
+
+                                // Swagger
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**",
+
+                                // Keycloak
                                 "/realms/**",
                                 "/protocol/**",
-                                "/product/public/**" // Example public route
+
+                                // PRODUCT SERVICE PUBLIC APIS
+                                "/product/api/v1/categories",
+                                "/product/api/v1/public/**",
+                                "/product/api/v1/recommendations/**",
+
+                                // PAYMENT SERVICE PUBLIC APIS
+                                "/payment/api/v1/seller/top-sellers/**",
+                                "/payment/api/v1/public/**",
+
+                                // USER SERVICE PUBLIC APIS
+                                "/user/api/v1/users"
                         ).permitAll()
                         .anyExchange().authenticated()
                 )
