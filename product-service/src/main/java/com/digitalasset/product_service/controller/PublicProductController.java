@@ -130,7 +130,10 @@ public class PublicProductController {
                 @AuthenticationPrincipal Jwt jwt,
                 @PathVariable UUID id
         ) {
-                String userId = jwt.getSubject();
-                return productService.checkOwnership(userId, id);
+            if (jwt == null) {
+                return new OwnershipResponse(false);
+            }
+            String userId = jwt.getSubject();
+            return productService.checkOwnership(userId, id);
         }
 }

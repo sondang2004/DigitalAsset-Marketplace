@@ -7,9 +7,12 @@ import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.resource.RealmResource;
 import org.keycloak.admin.client.resource.UserResource;
 import org.keycloak.representations.idm.RoleRepresentation;
+import org.keycloak.representations.idm.UserRepresentation;
 import org.springframework.stereotype.Service;
 
 import java.util.Collections;
+import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -43,6 +46,49 @@ public class KeycloakAdminService {
         } catch (Exception e) {
             log.error("Failed to check if user has role", e);
             throw new RuntimeException("Failed to check if user has role", e);
+        }
+    }
+
+    public void updateUserRole(String userId, String newRoleName){
+        try {
+            RealmResource realmResource = keycloak.realm(keycloakConfig.getRealm());
+            UserResource userResource = realmResource.users().get(userId);
+
+            // Các role được phép quản lý
+            List<String> managedRoles = List.of("BUYER", "SELLER", "ADMIN");
+
+            // Lấy danh sách role hiện tại của user
+            List<RoleRepresentation> currentRoles = userResource.roles().realmLevel().listAll();
+
+            // Xóa các role thuộc managedRoles
+            List<RoleRepresentation> toRemove = currentRoles.stream()
+                    .filter(r -> managedRoles.contains(r.getName()))
+                    .collect(Collectors.toList());
+            if (!toRemove.isEmpty()) {
+                userResource.roles().realmLevel().remove(toRemove);
+            }
+
+            // Thêm role mới
+            RoleRepresentation newRole = realmResource.roles().get(newRoleName).toRepresentation();
+            userResource.roles().realmLevel().add(List.of(newRole));
+
+            log.info("Updated role for user {} to {}", userId, newRoleName);
+        } catch (Exception e) {
+            log.error("Failed to update role for user {}", userId, e);
+            throw new RuntimeException("Failed to update user role", e);
+        }
+    }
+
+    public void disableUser(String userId) {
+        try {
+            UserResource userResource = keycloak.realm(keycloakConfig.getRealm()).users().get(userId);
+            UserRepresentation rep = userResource.toRepresentation();
+            rep.setEnabled(false);
+            userResource.update(rep);
+            log.info("Disabled user: {}", userId);
+        } catch (Exception e) {
+            log.error("Failed to disable user: {}", userId, e);
+            throw new RuntimeException("Cannot disable user account", e);
         }
     }
 }

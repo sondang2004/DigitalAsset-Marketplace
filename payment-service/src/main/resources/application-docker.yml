@@ -85,6 +85,10 @@ management:
     health:
       show-details: always
 
+  health:
+    mail:
+      enabled: false
+
 logging:
   level:
     com.digitalasset.payment_service: INFO

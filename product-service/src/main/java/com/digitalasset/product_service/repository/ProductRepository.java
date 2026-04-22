@@ -20,4 +20,8 @@ public interface ProductRepository extends JpaRepository<Product, UUID>, JpaSpec
 
     Page<Product> findByStatus(ProductStatus status, Pageable pageable);
 
+    Page<Product> findByStatusAndTitleContainingIgnoreCase(ProductStatus status, String title, Pageable pageable);
+    Page<Product> findByStatusAndCategoryId(ProductStatus status, UUID categoryId, Pageable pageable);
+    Page<Product> findByStatusAndTitleContainingIgnoreCaseAndCategoryId(ProductStatus status, String title, UUID categoryId, Pageable pageable);
+
 }

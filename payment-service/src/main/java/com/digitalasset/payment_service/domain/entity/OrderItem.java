@@ -39,4 +39,7 @@ public class OrderItem {
 
     @OneToOne(mappedBy = "orderItem", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     private LicenseKey licenseKey;
+
+    @Column(name = "product_name", nullable = false)
+    private String productName;
 }

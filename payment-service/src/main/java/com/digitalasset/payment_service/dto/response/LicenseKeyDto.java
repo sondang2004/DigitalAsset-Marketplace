@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 @Data
@@ -14,4 +15,6 @@ import java.util.UUID;
 public class LicenseKeyDto {
     private UUID productId;
     private String keyString;
+    private String productName;
+    private BigDecimal priceAtPurchase;
 }

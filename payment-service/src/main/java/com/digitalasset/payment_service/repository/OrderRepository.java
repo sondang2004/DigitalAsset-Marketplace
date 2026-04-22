@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -62,5 +63,21 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
     OrderStatsProjection getOrderStatsByUserId(@Param("userId") String userId);
 
     Optional<Order> findFirstByUserIdOrderByCreatedAtDesc(String userId);
+
+    @Query("SELECT COUNT(o) FROM Order o WHERE o.status = :status")
+    Long countByStatus(@Param("status") OrderStatus status);
+
+    @Query("SELECT CAST(o.createdAt AS date) as date, " +
+            "COALESCE(SUM(o.totalAmount), 0) as revenue, " +
+            "COUNT(o) as orderCount " +
+            "FROM Order o " +
+            "WHERE o.status = :status AND o.createdAt BETWEEN :startDate AND :endDate " +
+            "GROUP BY CAST(o.createdAt AS date) " +
+            "ORDER BY CAST(o.createdAt AS date) ASC")
+    List<Object[]> getDailyRevenue(@Param("status") OrderStatus status,
+                                   @Param("startDate") LocalDateTime startDate,
+                                   @Param("endDate") LocalDateTime endDate);
+
+    Page<Order> findByStatus(OrderStatus status, Pageable pageable);
 
 }

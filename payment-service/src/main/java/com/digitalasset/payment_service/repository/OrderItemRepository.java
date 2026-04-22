@@ -99,4 +99,7 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, UUID> {
             "GROUP BY oi.productId " +
             "ORDER BY SUM(oi.priceAtPurchase * oi.quantity) DESC")
     List<Object[]> findTopSellingProducts(Pageable pageable);
+
+    @Query("SELECT COALESCE(SUM(oi.quantity), 0) FROM OrderItem oi JOIN oi.order o WHERE o.status = :status")
+    Long countTotalItemsSoldByStatus(@Param("status") OrderStatus status);
 }

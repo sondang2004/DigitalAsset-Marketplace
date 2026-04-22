@@ -1,5 +1,7 @@
 package com.digitalasset.user_service.controller;
 
+import com.digitalasset.user_service.dto.request.ChangeRoleRequest;
+import com.digitalasset.user_service.dto.response.AdminUserResponse;
 import com.digitalasset.user_service.dto.response.ApiResponse;
 import com.digitalasset.user_service.dto.response.BecomeSellerResponse;
 import com.digitalasset.user_service.service.AdminService;
@@ -93,6 +95,41 @@ public class AdminController {
         return ApiResponse.<Void>builder()
                 .code(HttpStatus.OK.value())
                 .message("Request rejected")
+                .build();
+    }
+    @PatchMapping("/{userId}/role")
+    @PreAuthorize("hasAuthority('ADMIN')")
+    public ApiResponse<Void> changeUserRole(@AuthenticationPrincipal Jwt jwt,
+                                            @PathVariable String userId,
+                                            @Valid @RequestBody ChangeRoleRequest request) {
+        String adminId = jwt.getSubject();
+        adminService.changeUserRole(adminId, userId, request.getRole());
+        return ApiResponse.<Void>builder()
+                .code(HttpStatus.OK.value())
+                .message("Role updated successfully")
+                .build();
+    }
+
+    @DeleteMapping("/{userId}")
+    @PreAuthorize("hasAuthority('ADMIN')")
+    public ApiResponse<Void> deleteUser(@AuthenticationPrincipal Jwt jwt,
+                                        @PathVariable String userId) {
+        String adminId = jwt.getSubject();
+        adminService.deleteUser(adminId, userId);
+        return ApiResponse.<Void>builder()
+                .code(HttpStatus.OK.value())
+                .message("User disabled successfully")
+                .build();
+    }
+
+    @GetMapping("/{userId}")
+    @PreAuthorize("hasAuthority('ADMIN')")
+    public ApiResponse<AdminUserResponse> getUserById(@PathVariable String userId) {
+        AdminUserResponse user = adminService.getUserByIdForAdmin(userId);
+        return ApiResponse.<AdminUserResponse>builder()
+                .code(HttpStatus.OK.value())
+                .message("User retrieved successfully")
+                .result(user)
                 .build();
     }
 }

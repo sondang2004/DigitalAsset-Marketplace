@@ -78,6 +78,7 @@ public class CheckoutService {
                     .sellerId(product.getSellerId())
                     .priceAtPurchase(product.getPrice())
                     .quantity(1)
+                    .productName(product.getTitle())
                     .build();
 
             orderItems.add(orderItem);
@@ -121,11 +122,12 @@ public class CheckoutService {
 
         return orders.map(order -> {
             List<LicenseKeyDto> licenseDtos = order.getItems().stream()
-                    .map(OrderItem::getLicenseKey)
-                    .filter(Objects::nonNull)
-                    .map(license -> LicenseKeyDto.builder()
-                            .productId(license.getProductId())
-                            .keyString(license.getKeyString())
+                    .filter(item -> item.getLicenseKey() != null)
+                    .map(item -> LicenseKeyDto.builder()
+                            .productId(item.getProductId())
+                            .keyString(item.getLicenseKey().getKeyString())
+                            .productName(item.getProductName())
+                            .priceAtPurchase(item.getPriceAtPurchase())
                             .build())
                     .collect(Collectors.toList());
 

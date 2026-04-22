@@ -78,4 +78,7 @@ public class Product {
 
     @Version
     private Long version;
+
+    @Column(name = "rejection_reason", columnDefinition = "TEXT")
+    private String rejectionReason;
 }

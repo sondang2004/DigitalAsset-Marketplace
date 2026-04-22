@@ -25,7 +25,7 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api/v1/user/products")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('BUYER')")
+@PreAuthorize("hasAuthority('BUYER')")
 @Tag(name = "User Product API", description = "Operations for users who purchased products")
 public class UserProductController {
     private final ProductService productService;
@@ -33,7 +33,6 @@ public class UserProductController {
 
     @GetMapping("/{productId}/files/source")
     @Operation(summary = "Get download URLs for source files of purchased product")
-    @PreAuthorize("hasRole('BUYER')")
     public ResponseEntity<List<DownloadUrlResponse>> getSourceDownloadUrls(
             @PathVariable UUID productId,
             @AuthenticationPrincipal Jwt jwt) {
