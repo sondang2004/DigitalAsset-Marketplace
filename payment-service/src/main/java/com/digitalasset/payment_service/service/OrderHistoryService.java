@@ -48,6 +48,8 @@ public class OrderHistoryService {
                 .map(item -> OrderHistory.LicenseKey.builder()
                         .productId(item.getProductId())
                         .keyString(item.getLicenseKey().getKeyString())
+                        .productName(item.getProductName())
+                        .priceAtPurchase(item.getPriceAtPurchase())
                         .build())
                 .collect(Collectors.toList());
 
@@ -67,6 +69,7 @@ public class OrderHistoryService {
                 .productId(item.getProductId())
                 .sellerId(item.getSellerId())
                 .priceAtPurchase(item.getPriceAtPurchase())
+                .productName(item.getProductName())
                 .build();
     }
 }

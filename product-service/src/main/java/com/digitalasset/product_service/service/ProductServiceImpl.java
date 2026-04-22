@@ -1,17 +1,15 @@
 package com.digitalasset.product_service.service;
 
 import com.digitalasset.product_service.client.PaymentServiceClient;
+import com.digitalasset.product_service.client.UserServiceClient;
 import com.digitalasset.product_service.dto.request.CreateProductRequest;
 import com.digitalasset.product_service.dto.request.UpdateProductRequest;
-import com.digitalasset.product_service.dto.response.OwnershipResponse;
-import com.digitalasset.product_service.dto.response.TopProductResponse;
-import com.digitalasset.product_service.entity.Category;
+import com.digitalasset.product_service.dto.response.*;
+import com.digitalasset.product_service.entity.*;
 import com.digitalasset.product_service.exception.AppException;
 import com.digitalasset.product_service.exception.ErrorCode;
-import com.digitalasset.product_service.entity.Product;
-import com.digitalasset.product_service.entity.ProductStatus;
-import com.digitalasset.product_service.entity.ReviewLog;
 import com.digitalasset.product_service.repository.CategoryRepository;
+import com.digitalasset.product_service.repository.FileRepository;
 import com.digitalasset.product_service.repository.ProductRepository;
 import com.digitalasset.product_service.repository.ReviewLogRepository;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +36,8 @@ public class ProductServiceImpl implements ProductService {
     private final ReviewLogRepository reviewLogRepository;
     private final PaymentServiceClient paymentServiceClient;
     private final MinioService minioService;
+    private final FileRepository fileRepository;
+    private final UserServiceClient userServiceClient;
 
     @Override
     @Transactional(readOnly = true)
@@ -222,6 +222,7 @@ public class ProductServiceImpl implements ProductService {
         }
 
         product.setStatus(ProductStatus.REJECTED);
+        product.setRejectionReason(reason);
         Product savedProduct = productRepository.save(product);
 
         ReviewLog reviewLog = ReviewLog.builder()
@@ -278,5 +279,71 @@ public class ProductServiceImpl implements ProductService {
     private Page<Product> getDefaultProducts(Pageable pageable) {
         // Fallback: lấy sản phẩm mới nhất
         return productRepository.findByStatus(ProductStatus.APPROVED, pageable);
+    }
+
+    @Override
+    public AdminProductDetailResponse getAdminProductDetail(UUID productId) {
+        Product product = getProductById(productId);
+
+        // Lấy preview files
+        List<FileResponse> previewFiles = fileRepository.findByProductIdAndFileTypeAndStatus(productId, "PREVIEW", FileStatus.ACTIVE)
+                .stream().map(FileResponse::fromEntity).collect(Collectors.toList());
+
+        // Lấy source files
+        List<FileResponse> sourceFiles = fileRepository.findByProductIdAndFileTypeAndStatus(productId, "SOURCE", FileStatus.ACTIVE)
+                .stream().map(FileResponse::fromEntity).collect(Collectors.toList());
+
+        // Lấy thông tin seller
+        String sellerName = null, sellerEmail = null;
+        try {
+            ApiResponse<UserInfoResponse> userResp = userServiceClient.getUserInfo(product.getSellerId());
+            if (userResp != null && userResp.getCode() == 200 && userResp.getResult() != null) {
+                sellerName = userResp.getResult().getFirstName() + " " + userResp.getResult().getLastName();
+                sellerEmail = userResp.getResult().getEmail();
+            }
+        } catch (Exception e) {
+            log.warn("Cannot fetch seller info for userId: {}", product.getSellerId(), e);
+        }
+
+        return AdminProductDetailResponse.builder()
+                .id(product.getId())
+                .sellerId(product.getSellerId())
+                .sellerName(sellerName)
+                .sellerEmail(sellerEmail)
+                .title(product.getTitle())
+                .description(product.getDescription())
+                .price(product.getPrice())
+                .demoUrl(product.getDemoUrl())
+                .status(product.getStatus().name())
+                .tags(product.getTags())
+                .createdAt(product.getCreatedAt())
+                .updatedAt(product.getUpdatedAt())
+                .approvedAt(product.getApprovedAt())
+                .approvedBy(product.getApprovedBy())
+                .rejectionReason(product.getRejectionReason())
+                .previewFiles(previewFiles)
+                .sourceFiles(sourceFiles)
+                .build();
+    }
+
+    @Override
+    public Page<Product> getProductsByStatus(ProductStatus status, String search, UUID categoryId, Pageable pageable) {
+        if (search != null && !search.isBlank() && categoryId != null) {
+            return productRepository.findByStatusAndTitleContainingIgnoreCaseAndCategoryId(status, search, categoryId, pageable);
+        } else if (search != null && !search.isBlank()) {
+            return productRepository.findByStatusAndTitleContainingIgnoreCase(status, search, pageable);
+        } else if (categoryId != null) {
+            return productRepository.findByStatusAndCategoryId(status, categoryId, pageable);
+        } else {
+            return productRepository.findByStatus(status, pageable);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void deleteProductByAdmin(UUID productId) {
+        Product product = getProductById(productId);
+        product.setStatus(ProductStatus.DELETED);
+        productRepository.save(product);
     }
 }

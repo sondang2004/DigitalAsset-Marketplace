@@ -3,8 +3,10 @@ package com.digitalasset.product_service.service;
 import com.digitalasset.product_service.dto.request.CreateProductRequest;
 import com.digitalasset.product_service.dto.request.ProductSearchRequest;
 import com.digitalasset.product_service.dto.request.UpdateProductRequest;
+import com.digitalasset.product_service.dto.response.AdminProductDetailResponse;
 import com.digitalasset.product_service.dto.response.OwnershipResponse;
 import com.digitalasset.product_service.entity.Product;
+import com.digitalasset.product_service.entity.ProductStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -29,4 +31,9 @@ public interface ProductService {
     Page<Product> getPendingProducts(Pageable pageable);
     Product approveProduct(UUID productId, UUID adminId);
     Product rejectProduct(UUID productId, UUID adminId, String reason);
+
+    AdminProductDetailResponse getAdminProductDetail(UUID productId);
+
+    Page<Product> getProductsByStatus(ProductStatus status, String search, UUID categoryId, Pageable pageable);
+    void deleteProductByAdmin(UUID productId);
 }

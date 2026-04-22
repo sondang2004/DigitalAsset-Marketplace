@@ -19,7 +19,7 @@ public class SecurityConfig {
 
     private final String[] PUBLIC_ENDPOINTS = {
             "/api/v1/products/**",     // Unified Product endpoints
-            "/api/v1/files/download/**", // Public downloads
+            "/api/v1/files/download/**",
             "/actuator/**",
             "/v3/api-docs/**",
             "/swagger-ui/**",
@@ -27,7 +27,9 @@ public class SecurityConfig {
             "/api/v1/public/**",
             "/api/v1/categories",
             "/api/v1/recommendations/**",
-            "/api/v1/public/products/*/preview"
+            "/api/v1/public/products/*/preview",
+            "/api/v1/products/*/reviews",     
+            "/api/v1/products/*/rating"
     };
     
     private final JwtDecoderConfiguration jwtDecoder;
@@ -39,6 +41,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authz -> authz
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
+                        .requestMatchers("/api/v1/public/products/*/ownership").authenticated()
                         .requestMatchers("/api/v1/internal/**").permitAll()
                         .anyRequest().authenticated()
                 )

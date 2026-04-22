@@ -10,7 +10,6 @@ import com.digitalasset.user_service.entity.User;
 import com.digitalasset.user_service.entity.UserRole;
 import com.digitalasset.user_service.entity.UserStatus;
 import com.digitalasset.user_service.repository.UserRepository;
-import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,17 +18,12 @@ import org.keycloak.representations.idm.CredentialRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.digitalasset.user_service.dto.request.CreateUserRequest;
-import com.digitalasset.user_service.dto.request.UpdateUserRequest;
-import com.digitalasset.user_service.dto.response.UpdateUserResponse;
-import com.digitalasset.user_service.entity.User;
-import com.digitalasset.user_service.exception.AppException;
-import com.digitalasset.user_service.exception.ErrorCode;
-import com.digitalasset.user_service.repository.UserRepository;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
@@ -44,12 +38,12 @@ public class UserService {
     private String realm;
 
     private final Keycloak keycloak;
-    private final UserRepository UserRepository;
+    private final UserRepository userRepository;
 
     @Transactional
     public void registerUser(CreateUserRequest request) {
 
-        if(UserRepository.existsByEmail(request.getEmail())){
+        if(userRepository.existsByEmail(request.getEmail())){
             log.error("User profile already exists");
             throw new RuntimeException("User profile already exists");
         }
@@ -90,7 +84,7 @@ public class UserService {
             String userId = extractUserId(response);
             user.setId(userId);
 
-            UserRepository.save(user);
+            userRepository.save(user);
             log.info("User profile created successfully");
 
         }catch (Exception e){
@@ -102,7 +96,7 @@ public class UserService {
     @Transactional
     public UpdateUserResponse updateUser(String userId, UpdateUserRequest request) {
 
-        User user = UserRepository.findById(userId)
+        User user = userRepository.findById(userId)
                 .orElseThrow(() -> new AppException(ErrorCode.PROFILE_NOT_FOUND));
 
         try {
@@ -124,7 +118,7 @@ public class UserService {
             Optional.ofNullable(request.getPhoneNumber()).ifPresent(user::setPhoneNumber);
             Optional.ofNullable(request.getBio()).ifPresent(user::setBio);
 
-            UserRepository.save(user);
+            userRepository.save(user);
 
         } catch (DataIntegrityViolationException e) {
             throw new AppException(ErrorCode.EMAIL_EXISTED);
@@ -145,11 +139,11 @@ public class UserService {
     public User getUserById(String id, Jwt jwt) {
         UserRole currentRole = extractRoleFromJwt(jwt);
 
-        return UserRepository.findById(id)
+        return userRepository.findById(id)
                 .map(user -> {
                     if (user.getRole() != currentRole) {
                         user.setRole(currentRole);
-                        return UserRepository.save(user);
+                        return userRepository.save(user);
                     }
                     return user;
                 })
@@ -164,7 +158,7 @@ public class UserService {
                             .role(currentRole)
                             .build();
 
-                    return UserRepository.save(newUser);
+                    return userRepository.save(newUser);
                 });
     }
 
@@ -172,14 +166,14 @@ public class UserService {
 
     @Transactional
     public void requestSellerStatus(String userId, String username, String email, String reason) {
-        User user = UserRepository.findById(userId)
+        User user = userRepository.findById(userId)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
         sellerRequestService.createRequest(userId, user.getUsername(), user.getEmail(), reason);
     }
 
     @PreAuthorize("hasAuthority('ADMIN')")
     public List<User> getAllProfiles() {
-        return UserRepository.findAll();
+        return userRepository.findAll();
     }
 
     private String extractUserId(Response response) {
@@ -202,5 +196,12 @@ public class UserService {
             }
         }
         return UserRole.BUYER;
+    }
+
+    public Page<User> getAllUsers(String search, Pageable pageable) {
+        if (search != null && !search.trim().isEmpty()) {
+            return userRepository.searchUsers(search.trim(), pageable);
+        }
+        return userRepository.findAll(pageable);
     }
 }

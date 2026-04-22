@@ -9,6 +9,7 @@ import jakarta.persistence.Table;
 import lombok.*;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "user_profile")
@@ -45,4 +46,6 @@ public class User {
 
     @Enumerated(EnumType.STRING)
     private UserRole role;
+
+    private LocalDateTime createdAt;
 }

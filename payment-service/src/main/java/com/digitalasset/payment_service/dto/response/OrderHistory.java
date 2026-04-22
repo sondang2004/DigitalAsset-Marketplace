@@ -34,6 +34,7 @@ public class OrderHistory {
         private UUID productId;
         private UUID sellerId;
         private BigDecimal priceAtPurchase;
+        private String productName;
     }
     @Data
     @Builder
@@ -42,5 +43,7 @@ public class OrderHistory {
     public static class LicenseKey {
         private UUID productId;
         private String keyString;
+        private String productName;
+        private BigDecimal priceAtPurchase;
     }
 }
