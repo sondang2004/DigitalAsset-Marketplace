@@ -54,8 +54,7 @@ public class StripeIntegrationService {
         if (existingPayment != null) {
             try {
                 // 👉 Lấy lại PaymentIntent từ Stripe
-                PaymentIntent existingIntent =
-                        PaymentIntent.retrieve(existingPayment.getProviderTransactionId());
+                PaymentIntent existingIntent = PaymentIntent.retrieve(existingPayment.getProviderTransactionId());
 
                 return PaymentIntentResponse.builder()
                         .clientSecret(existingIntent.getClientSecret())
@@ -67,19 +66,16 @@ public class StripeIntegrationService {
             }
         }
 
-        long amountInCents = order.getTotalAmount()
-                .multiply(new BigDecimal("100"))
-                .longValue();
+        long amount = order.getTotalAmount().longValue();
 
         try {
             PaymentIntentCreateParams params = PaymentIntentCreateParams.builder()
-                    .setAmount(amountInCents)
-                    .setCurrency("usd")
+                    .setAmount(amount)
+                    .setCurrency("vnd")
                     .setAutomaticPaymentMethods(
                             PaymentIntentCreateParams.AutomaticPaymentMethods.builder()
                                     .setEnabled(true)
-                                    .build()
-                    )
+                                    .build())
                     .putMetadata("orderId", order.getId().toString())
                     .build();
 

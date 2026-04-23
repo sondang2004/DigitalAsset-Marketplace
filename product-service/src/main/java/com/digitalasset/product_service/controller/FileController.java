@@ -1,5 +1,6 @@
 package com.digitalasset.product_service.controller;
 
+import com.digitalasset.product_service.dto.response.ApiResponse;
 import com.digitalasset.product_service.dto.response.FileResponse;
 import com.digitalasset.product_service.entity.FileEntity;
 import com.digitalasset.product_service.exception.AppException;
@@ -9,6 +10,7 @@ import com.digitalasset.product_service.service.ProductService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -32,32 +34,44 @@ public class FileController {
 
         @PostMapping(value = "/{productId}/files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
         @Operation(summary = "Upload new file for product (does NOT delete old files)")
-        public ResponseEntity<FileResponse> uploadFile(
+        public ResponseEntity<ApiResponse<FileResponse>> uploadFile(
                         @PathVariable UUID productId,
                         @RequestParam("file") MultipartFile file,
                         @RequestParam(defaultValue = "PREVIEW") String fileType) {
                 FileEntity saved = fileStorageService.uploadAndProcessFile(productId, file, fileType);
-                return ResponseEntity.ok(FileResponse.fromEntity(saved));
+                return ResponseEntity.ok(ApiResponse.<FileResponse>builder()
+                                .code(HttpStatus.OK.value())
+                                .message("Success")
+                                .result(FileResponse.fromEntity(saved))
+                                .build());
         }
 
         @PostMapping(value = "/{productId}/source", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
         @Operation(summary = "Upload SOURCE file (original, for buyers only)")
-        public ResponseEntity<FileResponse> uploadSourceFile(
+        public ResponseEntity<ApiResponse<FileResponse>> uploadSourceFile(
                 @PathVariable UUID productId,
                 @RequestParam("file") MultipartFile file) {
             FileEntity saved = fileStorageService.uploadAndProcessFile(productId, file, "SOURCE");
-            return ResponseEntity.ok(FileResponse.fromEntity(saved));
+            return ResponseEntity.ok(ApiResponse.<FileResponse>builder()
+                            .code(HttpStatus.OK.value())
+                            .message("Success")
+                            .result(FileResponse.fromEntity(saved))
+                            .build());
         }
 
         @GetMapping("/{productId}/files")
         @Operation(summary = "Get all files of a product")
-        public ResponseEntity<List<FileResponse>> getProductFiles(
+        public ResponseEntity<ApiResponse<List<FileResponse>>> getProductFiles(
                         @PathVariable UUID productId) {
             List<FileEntity> files = fileStorageService.getFilesByProduct(productId);
             List<FileResponse> response = files.stream()
                     .map(FileResponse::fromEntity)
                     .toList();
-                return ResponseEntity.ok(response);
+                return ResponseEntity.ok(ApiResponse.<List<FileResponse>>builder()
+                                .code(HttpStatus.OK.value())
+                                .message("Success")
+                                .result(response)
+                                .build());
         }
 
         /**
@@ -68,16 +82,20 @@ public class FileController {
          */
         @PutMapping(value = "/files/{uuid}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
         @Operation(summary = "Replace existing file")
-        public ResponseEntity<FileResponse> updateFile(
+        public ResponseEntity<ApiResponse<FileResponse>> updateFile(
                         @PathVariable UUID uuid,
                         @RequestParam("file") MultipartFile file) {
                 FileEntity updated = fileStorageService.updateFile(uuid, file);
-                return ResponseEntity.ok(FileResponse.fromEntity(updated));
+                return ResponseEntity.ok(ApiResponse.<FileResponse>builder()
+                                .code(HttpStatus.OK.value())
+                                .message("Success")
+                                .result(FileResponse.fromEntity(updated))
+                                .build());
         }
 
         @GetMapping("/files/{uuid}/download")
         @Operation(summary = "Get a secure presigned download URL for a file")
-        public ResponseEntity<String> getFileDownloadUrl(
+        public ResponseEntity<ApiResponse<String>> getFileDownloadUrl(
                 @PathVariable UUID uuid,
                 @AuthenticationPrincipal Jwt jwt) {
 
@@ -89,6 +107,10 @@ public class FileController {
             }
 
             String downloadUrl = fileStorageService.getSecureDownloadUrl(uuid);
-            return ResponseEntity.ok(downloadUrl);
+            return ResponseEntity.ok(ApiResponse.<String>builder()
+                            .code(HttpStatus.OK.value())
+                            .message("Success")
+                            .result(downloadUrl)
+                            .build());
         }
 }

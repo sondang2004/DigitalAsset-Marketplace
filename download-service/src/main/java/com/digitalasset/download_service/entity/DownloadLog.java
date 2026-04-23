@@ -38,4 +38,10 @@ public class DownloadLog {
 
     @Column("status")
     private String status;
+
+    @Column("fingerprint_payload")
+    private String fingerprintPayload;
+
+    @Column("delivered_file_hash")
+    private String deliveredFileHash;
 }
