@@ -1,0 +1,58 @@
+body {
+  background: linear-gradient(135deg, #f8f9ff, #ffeef5);
+  font-family: 'Segoe UI', sans-serif;
+}
+
+.container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+}
+
+/* Card */
+.card {
+  background: white;
+  padding: 40px;
+  border-radius: 16px;
+  width: 380px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+  text-align: center;
+}
+
+/* Inputs */
+input {
+  width: 100%;
+  padding: 12px;
+  margin-top: 15px;
+  border-radius: 25px;
+  border: 1px solid #eee;
+  background: #f5f6fa;
+}
+
+/* Button */
+.btn-primary {
+  width: 100%;
+  margin-top: 20px;
+  padding: 12px;
+  border-radius: 25px;
+  border: none;
+  background: linear-gradient(90deg, #4e73df, #224abe);
+  color: white;
+  font-weight: bold;
+}
+
+/* Social buttons */
+.social-login {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.social {
+  flex: 1;
+  border-radius: 20px;
+  padding: 8px;
+  border: 1px solid #ddd;
+  background: white;
+}
