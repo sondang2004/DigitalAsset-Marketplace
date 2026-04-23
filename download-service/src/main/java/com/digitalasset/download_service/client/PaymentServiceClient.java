@@ -1,10 +1,9 @@
 package com.digitalasset.download_service.client;
 
+import com.digitalasset.download_service.dto.request.SecurityLogRequest;
 import com.digitalasset.download_service.dto.response.ApiResponse;
 import org.springframework.cloud.openfeign.FeignClient;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
 
@@ -16,4 +15,8 @@ public interface PaymentServiceClient {
             @RequestParam("userId") String userId,
             @RequestHeader("Authorization") String authorization
     );
+
+    @PostMapping("/internal/logs")
+    void createLog(@RequestBody SecurityLogRequest request,
+                   @RequestHeader("Authorization") String authorization);
 }
