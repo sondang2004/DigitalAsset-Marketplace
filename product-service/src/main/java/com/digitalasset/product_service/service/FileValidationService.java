@@ -17,13 +17,13 @@ public class FileValidationService {
     private final Tika tika = new Tika();
 
     private static final List<String> ALLOWED_MIME_TYPES = List.of(
-            "image/png", "image/jpeg", "video/mp4",
+            "image/png", "image/jpeg", "video/mp4","image/webp", "video/quicktime",
             "application/zip", "application/x-zip-compressed",
             "application/x-zip", "application/pdf",
             "application/x-rar-compressed"   );
 
     private static final List<String> PREVIEW_ALLOWED_MIME_TYPES = List.of(
-            "image/png", "image/jpeg", "video/mp4"
+            "image/png", "image/jpeg", "video/mp4", "image/webp", "video/quicktime"
     );
 
     private static final List<String> REJECTED_EXTENSIONS = List.of(

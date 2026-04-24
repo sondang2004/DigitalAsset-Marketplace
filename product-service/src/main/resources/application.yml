@@ -124,7 +124,7 @@ minio:
   source-bucket: ${MINIO_SOURCE_BUCKET:digital-assets-source}
 
 ffmpeg:
-  path: C:\\ffmpeg\\bin\\ffmpeg.exe
+  path: ${ffmpeg.path:ffmpeg}
   timeout: 60
 
 app:

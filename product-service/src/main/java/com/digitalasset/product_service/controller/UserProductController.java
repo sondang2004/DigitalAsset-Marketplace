@@ -25,7 +25,7 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api/v1/user/products")
 @RequiredArgsConstructor
-@PreAuthorize("hasAuthority('BUYER')")
+@PreAuthorize("hasRole('BUYER')")
 @Tag(name = "User Product API", description = "Operations for users who purchased products")
 public class UserProductController {
     private final ProductService productService;

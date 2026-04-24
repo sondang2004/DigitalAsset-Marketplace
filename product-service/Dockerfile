@@ -19,22 +19,29 @@ COPY product-service/src /app/product-service/src
 
 # Build the application
 RUN mvn clean package -DskipTests
+
 # ======================
 # Stage 2: Runtime
 # ======================
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 
+# Cập nhật và cài đặt ClamAV, FFmpeg, fonts và các gói cần thiết
 RUN apt-get update && \
-    apt-get install -y clamav clamav-daemon && \
-    freshclam && \
-    rm -rf /var/lib/apt/lists/*
+    apt-get install -y \
+        clamav clamav-daemon \
+        ffmpeg \
+        fonts-dejavu-core \
+        fonts-freefont-ttf \
+        curl \
+    && freshclam \
+    && rm -rf /var/lib/apt/lists/*
 
-RUN apt-get update && apt-get install -y curl
-
+# Tạo user không root để chạy ứng dụng
 RUN addgroup --system spring && adduser --system spring --ingroup spring
 USER spring:spring
 
+# Copy JAR file từ stage build
 COPY --from=builder /app/product-service/target/*.jar app.jar
 
 EXPOSE 8083
