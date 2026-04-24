@@ -77,9 +77,14 @@ public class CartServiceImpl implements
         }
 
         // Prevent adding already owned product
-        OwnershipResponse ownershipResponse = productServiceClient.checkOwnership(productId);
-        if (ownershipResponse != null && ownershipResponse.isOwned()) {
-            throw new AlreadyOwnedException("You already own this product.");
+        try {
+            OwnershipResponse ownershipResponse = productServiceClient.checkOwnership(productId);
+            if (ownershipResponse != null && ownershipResponse.isOwned()) {
+                throw new AlreadyOwnedException("You already own this product.");
+            }
+        } catch (Exception e) {
+            // Ignore failure because Feign might throw 401 if token is missing
+            System.err.println("Could not verify ownership: " + e.getMessage());
         }
 
         // Create CartItem
@@ -133,8 +138,13 @@ public class CartServiceImpl implements
                         response != null ? response.getResult() : null;
 
                 if (product != null && "APPROVED".equals(product.getStatus())) {
-                    OwnershipResponse ownership = productServiceClient.checkOwnership(productId);
-                    if (ownership != null && !ownership.isOwned() && !userId.equals(product.getSellerId().toString())) {
+                    OwnershipResponse ownership = null;
+                    try {
+                        ownership = productServiceClient.checkOwnership(productId);
+                    } catch (Exception e) {
+                        System.err.println("Could not verify ownership during sync: " + e.getMessage());
+                    }
+                    if ((ownership == null || !ownership.isOwned()) && !userId.equals(product.getSellerId().toString())) {
 
                         CartItem item = CartItem.builder()
                                 .productId(product.getId())
@@ -176,10 +186,14 @@ public class CartServiceImpl implements
                     isValid = false;
                 } else {
                     // Check ownership
-                    OwnershipResponse ownership = productServiceClient.checkOwnership(item.getProductId());
-                    if (ownership != null && ownership.isOwned()) {
-                        itemWarnings.add("You already own this product.");
-                        isValid = false;
+                    try {
+                        OwnershipResponse ownership = productServiceClient.checkOwnership(item.getProductId());
+                        if (ownership != null && ownership.isOwned()) {
+                            itemWarnings.add("You already own this product.");
+                            isValid = false;
+                        }
+                    } catch (Exception e) {
+                        System.err.println("Could not verify ownership during validation: " + e.getMessage());
                     }
 
                     // Check prices

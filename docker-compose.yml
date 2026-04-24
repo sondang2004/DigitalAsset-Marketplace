@@ -18,7 +18,7 @@ services:
     networks:
       - digital-asset-network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U admin"]
+      test: [ "CMD-SHELL", "pg_isready -U admin" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -33,7 +33,7 @@ services:
     networks:
       - digital-asset-network
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "redis123", "ping"]
+      test: [ "CMD", "redis-cli", "-a", "redis123", "ping" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -51,7 +51,7 @@ services:
     networks:
       - digital-asset-network
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "check_port_connectivity"]
+      test: [ "CMD", "rabbitmq-diagnostics", "check_port_connectivity" ]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -72,7 +72,7 @@ services:
     networks:
       - digital-asset-network
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://127.0.0.1:9000/minio/health/live || exit 1"]
+      test: [ "CMD-SHELL", "curl -f http://127.0.0.1:9000/minio/health/live || exit 1" ]
       interval: 30s
       timeout: 20s
       retries: 3
@@ -98,6 +98,7 @@ services:
         condition: service_healthy
     volumes:
       - ./keycloak/realm-config:/opt/keycloak/data/import
+      - ./keycloak/themes:/opt/keycloak/themes
     networks:
       - digital-asset-network
 
@@ -128,7 +129,7 @@ services:
     networks:
       - digital-asset-network
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8082/user/actuator/health || exit 1"]
+      test: [ "CMD-SHELL", "curl -f http://localhost:8082/user/actuator/health || exit 1" ]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -174,7 +175,7 @@ services:
     networks:
       - digital-asset-network
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8083/product/actuator/health || exit 1"]
+      test: [ "CMD-SHELL", "curl -f http://localhost:8083/product/actuator/health || exit 1" ]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -352,7 +353,7 @@ services:
     networks:
       - digital-asset-network
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health || exit 1"]
+      test: [ "CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health || exit 1" ]
       interval: 30s
       timeout: 10s
       retries: 3

@@ -43,7 +43,7 @@ public class FileScanService {
             } else {
                 log.error("ClamAV error (exit code {}). Output: {}", exitCode, output);
                 // Treat scanning errors cautiously, either leave as SCANNING to retry, or
-                // REJECTED.
+                //   REJECTED.
                 fileEntity.setSecurityStatus(FileSecurityStatus.REJECTED.name());
             }
 
