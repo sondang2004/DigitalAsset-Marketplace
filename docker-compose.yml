@@ -161,6 +161,7 @@ services:
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: admin
       RABBITMQ_PASSWORD: admin123
+      ffmpeg.path: ffmpeg
     depends_on:
       postgres:
         condition: service_healthy

@@ -10,6 +10,8 @@ import org.springframework.stereotype.Service;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 
 @Service
@@ -22,7 +24,6 @@ public class FileProcessingService {
     @Value("${minio.preview-bucket}")
     private String previewBucket;
 
-    // ⭐ THÊM DÒNG NÀY - Đường dẫn FFmpeg cho Windows
     @Value("${ffmpeg.path:ffmpeg}")
     private String ffmpegPath;
 
@@ -31,9 +32,9 @@ public class FileProcessingService {
 
     private static final int RESIZE_WIDTH = 300;
     private static final int RESIZE_HEIGHT = 300;
-    private static final String WATERMARK_TEXT = "© products";
+    private static final String WATERMARK_TEXT = "© Enfhess";
 
-    // ============ PHẦN 1: XỬ LÝ ẢNH (GIỮ NGUYÊN) ============
+    // ============ PHẦN 1: XỬ LÝ ẢNH ============
 
     public String generateAndUploadThumbnail(File originalFile, String objectKey, String contentType)
             throws IOException {
@@ -98,9 +99,6 @@ public class FileProcessingService {
 
     // ============ PHẦN 2: XỬ LÝ VIDEO CHO WINDOWS ============
 
-    /**
-     * Kiểm tra FFmpeg có sẵn trên hệ thống không
-     */
     public boolean isFfmpegAvailable() {
         try {
             ProcessBuilder pb = new ProcessBuilder(ffmpegPath, "-version");
@@ -120,7 +118,7 @@ public class FileProcessingService {
     }
 
     /**
-     * Tạo thumbnail từ video (lấy frame đầu tiên) - Hỗ trợ Windows
+     * Tạo thumbnail từ video (lấy frame đầu tiên)
      */
     public String generateVideoThumbnail(File videoFile, String objectKey, String contentType) {
         if (!contentType.startsWith("video/")) {
@@ -128,21 +126,20 @@ public class FileProcessingService {
             return null;
         }
 
-        log.info("🎬 Generating video thumbnail for {} using ffmpeg at: {}", objectKey, ffmpegPath);
-
-        // Tạo tên file thumbnail (đổi đuôi thành .jpg)
-        String thumbnailKey = "thumbnail_" + objectKey.substring(objectKey.lastIndexOf("/") + 1);
-        if (thumbnailKey.contains(".")) {
-            thumbnailKey = thumbnailKey.substring(0, thumbnailKey.lastIndexOf(".")) + ".jpg";
-        } else {
-            thumbnailKey = thumbnailKey + ".jpg";
-        }
-
-        // Đường dẫn file tạm trên Windows (dùng \\)
-        String thumbnailPath = System.getProperty("java.io.tmpdir") + "\\" + thumbnailKey;
+        log.info("Generating video thumbnail for {} using ffmpeg at: {}", objectKey, ffmpegPath);
 
         try {
-            // Câu lệnh ffmpeg cho Windows
+            // Tạo file tạm cho thumbnail
+            Path tempDir = Files.createTempDirectory("thumb_");
+            String thumbnailKey = "thumbnail_" + objectKey.substring(objectKey.lastIndexOf("/") + 1);
+            if (thumbnailKey.contains(".")) {
+                thumbnailKey = thumbnailKey.substring(0, thumbnailKey.lastIndexOf(".")) + ".jpg";
+            } else {
+                thumbnailKey = thumbnailKey + ".jpg";
+            }
+            Path thumbnailPath = tempDir.resolve(thumbnailKey);
+
+            // Lệnh ffmpeg (dùng path tuyệt đối)
             ProcessBuilder pb = new ProcessBuilder(
                     ffmpegPath,
                     "-i", videoFile.getAbsolutePath(),
@@ -150,62 +147,61 @@ public class FileProcessingService {
                     "-vframes", "1",
                     "-vf", "scale=" + RESIZE_WIDTH + ":" + RESIZE_HEIGHT,
                     "-y",
-                    thumbnailPath
+                    thumbnailPath.toString()
             );
 
-            pb.redirectErrorStream(true);
+            pb.redirectErrorStream(false); // để đọc riêng stderr
             log.debug("Running command: {}", String.join(" ", pb.command()));
 
             Process process = pb.start();
-
-            // Đọc output để tránh treo process
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+            // Đọc stderr để lấy log lỗi
+            StringBuilder stderr = new StringBuilder();
+            try (BufferedReader errorReader = new BufferedReader(new InputStreamReader(process.getErrorStream()))) {
                 String line;
-                while ((line = reader.readLine()) != null) {
-                    log.debug("FFmpeg: {}", line);
+                while ((line = errorReader.readLine()) != null) {
+                    stderr.append(line).append("\n");
+                    log.error("FFmpeg stderr: {}", line);
+                }
+            }
+            // Đọc stdout (nếu có)
+            try (BufferedReader outReader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+                String line;
+                while ((line = outReader.readLine()) != null) {
+                    log.debug("FFmpeg stdout: {}", line);
                 }
             }
 
             boolean finished = process.waitFor(ffmpegTimeout, TimeUnit.SECONDS);
             int exitCode = finished ? process.exitValue() : -1;
 
-            if (exitCode == 0) {
-                File thumbnailFile = new File(thumbnailPath);
-                if (thumbnailFile.exists() && thumbnailFile.length() > 0) {
-                    // Upload lên MinIO
-                    try (InputStream is = new FileInputStream(thumbnailFile)) {
-                        minioService.uploadStreamToBucket(
-                                previewBucket,
-                                is,
-                                thumbnailFile.length(),
-                                "image/jpeg",
-                                thumbnailKey
-                        );
-                    }
-                    String url = minioService.getPresignedUrlFromBucket(previewBucket, thumbnailKey);
-                    thumbnailFile.delete();
-                    log.info("✅ Video thumbnail uploaded: {}", url);
-                    return url;
-                } else {
-                    log.error("Thumbnail file not created: {}", thumbnailPath);
+            if (exitCode == 0 && Files.exists(thumbnailPath) && Files.size(thumbnailPath) > 0) {
+                // Upload thumbnail lên MinIO
+                try (InputStream is = Files.newInputStream(thumbnailPath)) {
+                    minioService.uploadStreamToBucket(
+                            previewBucket,
+                            is,
+                            Files.size(thumbnailPath),
+                            "image/jpeg",
+                            thumbnailKey
+                    );
                 }
+                String url = minioService.getPresignedUrlFromBucket(previewBucket, thumbnailKey);
+                // Dọn dẹp
+                Files.deleteIfExists(thumbnailPath);
+                Files.deleteIfExists(tempDir);
+                log.info("Video thumbnail uploaded: {}", url);
+                return url;
             } else {
-                log.error("❌ FFmpeg exited with code {} for video", exitCode);
+                log.error("FFmpeg failed with exit code {}. stderr: {}", exitCode, stderr);
             }
-        } catch (IOException e) {
-            log.error("IO Error generating video thumbnail: {}", e.getMessage());
-        } catch (InterruptedException e) {
-            log.error("Interrupted while generating video thumbnail");
-            Thread.currentThread().interrupt();
         } catch (Exception e) {
             log.error("Failed to generate video thumbnail for: {}", objectKey, e);
         }
-
         return null;
     }
 
     /**
-     * Tạo watermark cho video - Hỗ trợ Windows
+     * Tạo watermark cho video
      */
     public String generateAndUploadWatermarkForVideo(File videoFile, String objectKey, String contentType) {
         if (!contentType.startsWith("video/")) {
@@ -213,64 +209,94 @@ public class FileProcessingService {
             return null;
         }
 
-        log.info("🎬 Generating watermarked video for {}", objectKey);
-
-        String watermarkedKey = "watermarked_" + objectKey.substring(objectKey.lastIndexOf("/") + 1);
-        String watermarkedPath = System.getProperty("java.io.tmpdir") + "\\" + watermarkedKey;
+        log.info("Generating watermarked video for {}", objectKey);
 
         try {
-            // Câu lệnh ffmpeg để thêm watermark text
+            Path tempDir = Files.createTempDirectory("watermark_");
+            String watermarkedKey = "watermarked_" + objectKey.substring(objectKey.lastIndexOf("/") + 1);
+            Path watermarkedPath = tempDir.resolve(watermarkedKey);
+
+            String fontPath = findSystemFont();
+            String drawtextFilter;
+            if (fontPath != null) {
+                drawtextFilter = String.format(
+                        "drawtext=text='%s':fontfile='%s':fontcolor=white@0.6:fontsize=h/10:x=(w-text_w)/2:y=(h-text_h)/2",
+                        WATERMARK_TEXT, fontPath);
+            } else {
+                drawtextFilter = String.format(
+                        "drawtext=text='%s':fontcolor=white@0.6:fontsize=h/10:x=(w-text_w)/2:y=(h-text_h)/2",
+                        WATERMARK_TEXT);
+            }
+
             ProcessBuilder pb = new ProcessBuilder(
                     ffmpegPath,
                     "-i", videoFile.getAbsolutePath(),
-                    "-vf", "drawtext=text='" + WATERMARK_TEXT + "':fontcolor=white:fontsize=24:box=1:boxcolor=black@0.5:x=w-tw-10:y=h-th-10",
+                    "-vf", drawtextFilter,
                     "-codec:a", "copy",
                     "-y",
-                    watermarkedPath
+                    watermarkedPath.toString()
             );
 
-            pb.redirectErrorStream(true);
+            pb.redirectErrorStream(false);
             log.debug("Running command: {}", String.join(" ", pb.command()));
 
             Process process = pb.start();
-
-            // Đọc output
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+            StringBuilder stderr = new StringBuilder();
+            try (BufferedReader errorReader = new BufferedReader(new InputStreamReader(process.getErrorStream()))) {
                 String line;
-                while ((line = reader.readLine()) != null) {
-                    log.debug("FFmpeg watermark: {}", line);
+                while ((line = errorReader.readLine()) != null) {
+                    stderr.append(line).append("\n");
+                    log.error("FFmpeg stderr: {}", line);
+                }
+            }
+            try (BufferedReader outReader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+                String line;
+                while ((line = outReader.readLine()) != null) {
+                    log.debug("FFmpeg stdout: {}", line);
                 }
             }
 
             boolean finished = process.waitFor(ffmpegTimeout, TimeUnit.SECONDS);
             int exitCode = finished ? process.exitValue() : -1;
 
-            if (exitCode == 0) {
-                File watermarkedFile = new File(watermarkedPath);
-                if (watermarkedFile.exists() && watermarkedFile.length() > 0) {
-                    try (InputStream is = new FileInputStream(watermarkedFile)) {
-                        minioService.uploadStreamToBucket(
-                                previewBucket,
-                                is,
-                                watermarkedFile.length(),
-                                contentType,
-                                watermarkedKey
-                        );
-                    }
-                    String url = minioService.getPresignedUrlFromBucket(previewBucket, watermarkedKey);
-                    watermarkedFile.delete();
-                    log.info("✅ Watermarked video uploaded: {}", url);
-                    return url;
-                } else {
-                    log.error("Watermarked video not created: {}", watermarkedPath);
+            if (exitCode == 0 && Files.exists(watermarkedPath) && Files.size(watermarkedPath) > 0) {
+                try (InputStream is = Files.newInputStream(watermarkedPath)) {
+                    minioService.uploadStreamToBucket(
+                            previewBucket,
+                            is,
+                            Files.size(watermarkedPath),
+                            contentType,
+                            watermarkedKey
+                    );
                 }
+                String url = minioService.getPresignedUrlFromBucket(previewBucket, watermarkedKey);
+                // Dọn dẹp
+                Files.deleteIfExists(watermarkedPath);
+                Files.deleteIfExists(tempDir);
+                log.info("Watermarked video uploaded: {}", url);
+                return url;
             } else {
-                log.error("❌ FFmpeg watermark exit code {}", exitCode);
+                log.error("FFmpeg watermark failed with exit code {}. stderr: {}", exitCode, stderr);
             }
         } catch (Exception e) {
             log.error("Failed to generate watermarked video for: {}", objectKey, e);
         }
+        return null;
+    }
 
+    private String findSystemFont() {
+        String[] candidates = {
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
+        };
+        for (String path : candidates) {
+            if (new File(path).exists()) {
+                log.info("Found font: {}", path);
+                return path;
+            }
+        }
+        log.warn("No suitable font found, will use default font (may fail)");
         return null;
     }
 
