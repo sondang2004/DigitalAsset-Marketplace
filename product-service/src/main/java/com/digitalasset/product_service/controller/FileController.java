@@ -23,7 +23,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/seller/products")
 @RequiredArgsConstructor
-@PreAuthorize("hasAuthority('SELLER')")
+@PreAuthorize("hasRole('SELLER')")
 @Tag(name = "Product File API", description = "Manage files of a product")
 public class FileController {
 

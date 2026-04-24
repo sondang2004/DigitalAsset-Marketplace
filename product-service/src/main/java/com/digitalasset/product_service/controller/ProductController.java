@@ -26,7 +26,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/seller/products")
 @RequiredArgsConstructor
-@PreAuthorize("hasAuthority('SELLER')")
+@PreAuthorize("hasRole('SELLER')")
 @Tag(name = "Seller Product API", description = "Operations for sellers to manage their own products")
 public class ProductController {
 
