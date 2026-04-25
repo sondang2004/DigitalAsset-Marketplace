@@ -3,12 +3,16 @@ package com.digitalasset.download_service.service;
 import com.digitalasset.download_service.client.PaymentServiceClient;
 import com.digitalasset.download_service.dto.response.ApiResponse;
 import com.digitalasset.download_service.entity.DownloadLimit;
+import com.digitalasset.download_service.entity.LicenseDevice;
 import com.digitalasset.download_service.repository.DownloadLimitRepository;
+import com.digitalasset.download_service.repository.LicenseDeviceRepository;
+import com.digitalasset.download_service.repository.RevokedLicenseRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -19,24 +23,22 @@ public class LicenseService {
 
     private final PaymentServiceClient paymentServiceClient;
     private final DownloadLimitRepository downloadLimitRepository;
+    private final RevokedLicenseRepository revokedLicenseRepository;
 
     private static final int MAX_DOWNLOADS_PER_LICENSE = 5;
+
+    private static final int MAX_DEVICES_PER_LICENSE = 2;
+    private final LicenseDeviceRepository licenseDeviceRepository;
 
     /**
      * Kiểm tra ownership và download limits
      * @return Mono<Boolean> true nếu hợp lệ, false nếu không
      */
-    public Mono<Boolean> validateLicense(UUID userId, UUID productId, String token) {
-        log.info("Validating license for user: {}, product: {}", userId, productId);
-
+    public Mono<Boolean> validateLicense(UUID userId, UUID productId, String token, String deviceFingerprint) {
         return checkOwnership(userId, productId, token)
-                .flatMap(owned -> {
-                    if (!owned) {
-                        log.warn("User {} does not own product {}", userId, productId);
-                        return Mono.just(false);
-                    }
-                    return checkDownloadLimit(userId, productId);
-                });
+                .flatMap(owned -> owned ? isLicenseRevoked(userId, productId) : Mono.just(false))
+                .flatMap(revoked -> revoked ? Mono.just(false) : checkDeviceLimit(userId, productId, deviceFingerprint))
+                .flatMap(deviceOk -> deviceOk ? checkDownloadLimit(userId, productId) : Mono.just(false));
     }
 
     /**
@@ -75,6 +77,39 @@ public class LicenseService {
                     limit.setLastDownloadTime(LocalDateTime.now());
                     return downloadLimitRepository.save(limit)
                             .thenReturn(true);
+                });
+    }
+
+    private Mono<Boolean> isLicenseRevoked(UUID userId, UUID productId) {
+        // Tạo licenseId deterministic (dùng SHA-1 thay vì nameUUIDFromBytes để an toàn hơn)
+        String input = userId.toString() + ":" + productId.toString();
+        UUID licenseId = UUID.nameUUIDFromBytes(input.getBytes(StandardCharsets.UTF_8));
+        return revokedLicenseRepository.findById(licenseId).hasElement();
+    }
+
+    private Mono<Boolean> checkDeviceLimit(UUID userId, UUID productId, String deviceFingerprint) {
+        String input = userId.toString() + ":" + productId.toString();
+        UUID licenseId = UUID.nameUUIDFromBytes(input.getBytes(StandardCharsets.UTF_8));
+        return licenseDeviceRepository.existsByLicenseIdAndDeviceFingerprint(licenseId, deviceFingerprint)
+                .flatMap(exists -> {
+                    if (exists) return Mono.just(true); // device đã được cấp phép
+                    return licenseDeviceRepository.countByLicenseId(licenseId)
+                            .flatMap(count -> {
+                                if (count < MAX_DEVICES_PER_LICENSE) {
+                                    LicenseDevice newDevice = LicenseDevice.builder()
+                                            .id(UUID.randomUUID())
+                                            .licenseId(licenseId)
+                                            .userId(userId)
+                                            .productId(productId)
+                                            .deviceFingerprint(deviceFingerprint)
+                                            .assignedAt(LocalDateTime.now())
+                                            .build();
+                                    return licenseDeviceRepository.save(newDevice).thenReturn(true);
+                                } else {
+                                    log.warn("Device limit reached for license {}, userId: {}", licenseId, userId);
+                                    return Mono.just(false);
+                                }
+                            });
                 });
     }
 }

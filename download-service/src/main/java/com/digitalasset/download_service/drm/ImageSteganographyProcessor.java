@@ -19,22 +19,28 @@ public class ImageSteganographyProcessor implements WatermarkProcessor {
 
     @Override
     public InputStream process(InputStream input, String fingerprintPayload) throws Exception {
-        // limitation: JPEG compression will destroy LSB. We will log this limitation or fallback.
-        // For simplicity, we apply a basic LSB-like metadata injection or LSB implementation for PNGs.
-        BufferedImage image = ImageIO.read(input);
+        // Đọc toàn bộ input stream thành byte array
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        byte[] data = new byte[8192];
+        int nRead;
+        while ((nRead = input.read(data)) != -1) {
+            buffer.write(data, 0, nRead);
+        }
+        byte[] imageBytes = buffer.toByteArray();
+
+        // Tạo ByteArrayInputStream mới để ImageIO có thể đọc
+        ByteArrayInputStream bais = new ByteArrayInputStream(imageBytes);
+        BufferedImage image = ImageIO.read(bais);
         if (image == null) {
-             throw new IllegalArgumentException("Invalid image stream");
+            // Nếu vẫn không đọc được, ném ngoại lệ rõ ràng
+            throw new IllegalArgumentException("Cannot decode image stream. Possibly corrupted or not an image.");
         }
 
-        // Ideally, LSB logic goes here. For this implementation, we will append a robust EXIF/Metadata tag
-        // or embed directly into image bytes minimally if LSB algorithm is complex.
-        // As a placeholder for True LSB:
+        // Tạo payload với marker kết thúc
         byte[] payloadBytes = (fingerprintPayload + "||EOF").getBytes(StandardCharsets.UTF_8);
-
-        // Extremely simplified Steganography embedding for PNG (Altering RGB bits):
         int payloadIndex = 0;
         int bitIndex = 0;
-        
+
         outerLoop:
         for (int y = 0; y < image.getHeight(); y++) {
             for (int x = 0; x < image.getWidth(); x++) {
@@ -42,11 +48,8 @@ public class ImageSteganographyProcessor implements WatermarkProcessor {
 
                 int pixel = image.getRGB(x, y);
                 int blue = pixel & 0xff;
-                
-                // Embed 1 bit into the blue channel's LSB
                 int bit = (payloadBytes[payloadIndex] >> bitIndex) & 1;
                 blue = (blue & 0xfe) | bit;
-                
                 pixel = (pixel & 0xffffff00) | blue;
                 image.setRGB(x, y, pixel);
 
@@ -59,7 +62,7 @@ public class ImageSteganographyProcessor implements WatermarkProcessor {
         }
 
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        ImageIO.write(image, "png", baos); // Always output as PNG to preserve LSB
+        ImageIO.write(image, "png", baos);
         return new ByteArrayInputStream(baos.toByteArray());
     }
 }

@@ -62,6 +62,7 @@ public class InternalProductController {
                 .encryptedAssetKey(sourceFile.getEncryptedAssetKey())
                 .contentType(sourceFile.getContentType())
                 .fileSize(sourceFile.getFileSize())
+                .originalFilename(sourceFile.getOriginalFilename())
                 .build();
     }
 

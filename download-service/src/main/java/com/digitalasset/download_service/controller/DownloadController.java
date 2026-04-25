@@ -2,6 +2,8 @@ package com.digitalasset.download_service.controller;
 
 import com.digitalasset.download_service.service.DownloadService;
 import com.digitalasset.download_service.utils.DeviceFingerprintGenerator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -19,6 +21,7 @@ import java.util.UUID;
 @RequestMapping("/api/v1/downloads")
 public class DownloadController {
 
+    private static final Logger log = LoggerFactory.getLogger(DownloadController.class);
     private final DownloadService downloadService;
     private final DeviceFingerprintGenerator fingerprintGenerator;
 
@@ -69,16 +72,33 @@ public class DownloadController {
                 if (ranges.length > 1 && !ranges[1].isEmpty()) {
                     length = Long.parseLong(ranges[1]) - offset + 1;
                 }
-            } catch (NumberFormatException ignored) {
-            }
+            } catch (NumberFormatException ignored) {}
         }
 
-        Flux<DataBuffer> streamFlux = downloadService.streamDownload(
-                token, userId, ipAddress, deviceFingerprint, offset, length, userEmail, jwtToken);
+        final String finalToken = token;
+        final UUID finalUserId = userId;
+        final String finalIpAddress = ipAddress;
+        final String finalDeviceFingerprint = deviceFingerprint;
+        final long finalOffset = offset;
+        final long finalLength = length;
+        final String finalUserEmail = userEmail;
+        final String finalJwtToken = jwtToken;
 
-        return Mono.just(ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"secure-download.zip\"")
-                .contentType(MediaType.APPLICATION_OCTET_STREAM)
-                .body(streamFlux));
+        return downloadService.getDownloadMetadata(finalToken, finalUserId, finalIpAddress, finalDeviceFingerprint)
+                .flatMap(metadata -> {
+                    Flux<DataBuffer> streamFlux = downloadService.streamDownload(
+                            finalToken, finalUserId, finalIpAddress, finalDeviceFingerprint,
+                            finalOffset, finalLength, finalUserEmail, finalJwtToken);
+                    String filename = metadata.filename();
+                    String contentDisposition = "attachment; filename=\"" + filename + "\"";
+                    return Mono.just(ResponseEntity.ok()
+                            .header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition)
+                            .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                            .body(streamFlux));
+                })
+                .onErrorResume(e -> {
+                    log.error("Error during streaming: {}", e.getMessage(), e);
+                    return Mono.just(ResponseEntity.status(403).build());
+                });
     }
 }

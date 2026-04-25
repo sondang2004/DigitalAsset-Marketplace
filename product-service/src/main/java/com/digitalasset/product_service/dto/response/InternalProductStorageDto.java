@@ -16,4 +16,5 @@ public class InternalProductStorageDto {
     private String encryptedAssetKey;
     private String contentType;
     private Long fileSize;
+    private String originalFilename;
 }
