@@ -1,10 +1,14 @@
 package com.digitalasset.product_service.service;
 
+import com.digitalasset.product_service.client.DownloadServiceClient;
+import com.digitalasset.product_service.dto.response.ApiResponse;
 import com.digitalasset.product_service.entity.FileEntity;
 import com.digitalasset.product_service.entity.FileSecurityStatus;
 import com.digitalasset.product_service.entity.FileStatus;
 import com.digitalasset.product_service.entity.Product;
 import com.digitalasset.product_service.entity.ProductStatus;
+import com.digitalasset.product_service.exception.AppException;
+import com.digitalasset.product_service.exception.ErrorCode;
 import com.digitalasset.product_service.repository.FileRepository;
 import com.digitalasset.product_service.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +36,7 @@ public class FileStorageService {
     private final ProductRepository productRepository;
     private final FileValidationService fileValidationService;
     private final ScanMessagePublisher scanMessagePublisher;
+    private final DownloadServiceClient downloadServiceClient;
 
     @Value("${minio.quarantine-bucket}")
     private String quarantineBucket;
@@ -65,6 +70,14 @@ public class FileStorageService {
 
             // Calculate SHA-256 checksum
             String fileHash = calculateSha256(fileBytes);
+
+            //Kiểm tra đã từng phân phối chưa
+            if ("SOURCE".equals(fileType)) {
+                ApiResponse<Boolean> hashCheck = downloadServiceClient.checkFileHash(fileHash);
+                if (hashCheck != null && Boolean.TRUE.equals(hashCheck.getResult())) {
+                    throw new AppException(ErrorCode.FILE_ALREADY_DELIVERED);
+                }
+            }
 
             String objectKey = fileUuid + "/" + originalFilename;
 

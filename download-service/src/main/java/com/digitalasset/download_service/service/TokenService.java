@@ -2,6 +2,7 @@ package com.digitalasset.download_service.service;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Mono;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -34,6 +35,10 @@ public class TokenService {
         String b64Signature = calculateHmac(signatureBasis);
 
         return b64Payload + "." + b64Signature;
+    }
+
+    public Mono<UUID> validateTokenReactive(String token, UUID userId, String ipAddress, String deviceFingerprint) {
+        return Mono.fromCallable(() -> validateToken(token, userId, ipAddress, deviceFingerprint));
     }
 
     /**

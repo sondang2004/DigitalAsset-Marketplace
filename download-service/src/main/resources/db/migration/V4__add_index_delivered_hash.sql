@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS idx_download_logs_delivered_hash ON download_logs(delivered_file_hash);

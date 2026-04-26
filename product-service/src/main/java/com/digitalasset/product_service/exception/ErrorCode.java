@@ -28,6 +28,7 @@ public enum ErrorCode {
     PRODUCT_NOT_PURCHASED(403, "You haven't purchased this product", HttpStatus.FORBIDDEN),
     INVALID_PREVIEW_FILE_TYPE(400, "Preview file must be image or video", HttpStatus.BAD_REQUEST),
     INVALID_SOURCE_FILE_TYPE(400, "Source file type not supported", HttpStatus.BAD_REQUEST),
+    FILE_ALREADY_DELIVERED(409, "This file has already been delivered to a customer and cannot be resold", HttpStatus.CONFLICT),
     ;
 
     private final int code;

@@ -4,8 +4,6 @@ import com.digitalasset.download_service.client.PaymentServiceClient;
 import com.digitalasset.download_service.client.ProductServiceClient;
 import com.digitalasset.download_service.dto.request.SecurityLogRequest;
 import com.digitalasset.download_service.dto.response.InternalProductStorageDto;
-import com.digitalasset.download_service.entity.DownloadLog;
-import com.digitalasset.download_service.repository.DownloadLogRepository;
 import com.digitalasset.download_service.utils.AES256EncryptionUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jwt.SignedJWT;
@@ -17,6 +15,7 @@ import org.springframework.core.io.buffer.DefaultDataBufferFactory;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.io.InputStream;
 import java.text.ParseException;
@@ -38,12 +37,13 @@ public class DownloadService {
     private final AES256EncryptionUtil aes256EncryptionUtil;
     private final FingerprintService fingerprintService;
     private final WatermarkEngine watermarkEngine;
-    private final DownloadLogRepository downloadLogRepository;
     private final TokenService tokenService;
     private final KmsService kmsService;
     private final PaymentServiceClient paymentServiceClient;
     private final ObjectMapper objectMapper;
+    private final LogService logService;   // <--- Thêm vào
 
+    // 1. Request Token
     public Mono<String> requestDownloadToken(UUID userId, UUID productId, String ipAddress,
                                              String deviceFingerprint, String token) {
         log.info("Requesting download token for user: {}, product: {}", userId, productId);
@@ -53,20 +53,21 @@ public class DownloadService {
                 .flatMap(valid -> {
                     if (valid) {
                         String downloadToken = tokenService.generateToken(userId, productId, ipAddress, deviceFingerprint, 3600);
-                        logDownloadActivity(userId, productId, ipAddress, deviceFingerprint,
-                                "TOKEN_ISSUED", "REQUEST_TOKEN", 0.0, null, null, userEmail, token).subscribe();
+                        saveLogSafe(userId, productId, ipAddress, deviceFingerprint,
+                                "TOKEN_ISSUED", "REQUEST_TOKEN", 0.0, null, null, userEmail, token, null, null);
                         return Mono.just(downloadToken);
                     } else {
                         return Mono.error(new RuntimeException("Precondition validation failed"));
                     }
                 })
                 .onErrorResume(e -> {
-                    logDownloadActivity(userId, productId, ipAddress, deviceFingerprint,
-                            "TOKEN_FAILED: " + e.getMessage(), "REQUEST_TOKEN", 0.0, null, e.getMessage(), userEmail, token).subscribe();
+                    saveLogSafe(userId, productId, ipAddress, deviceFingerprint,
+                            "TOKEN_FAILED: " + e.getMessage(), "REQUEST_TOKEN", 0.0, null, e.getMessage(), userEmail, token, null, null);
                     return Mono.error(e);
                 });
     }
 
+    // 2. Stream Download
     public Flux<DataBuffer> streamDownload(String token, UUID userId, String ipAddress, String deviceFingerprint,
                                            long offset, long length, String userEmail, String jwtToken) {
         UUID productId;
@@ -74,23 +75,25 @@ public class DownloadService {
             productId = tokenService.validateToken(token, userId, ipAddress, deviceFingerprint);
             log.info("Streaming download for user: {}, product: {}", userId, productId);
         } catch (Exception e) {
-            logDownloadActivity(userId, null, ipAddress, deviceFingerprint,
-                    "STREAM_FAILED: " + e.getMessage(), "DOWNLOAD_STREAM", 0.0, null, e.getMessage(), userEmail, jwtToken).subscribe();
+            log.error("Token validation failed for user {}: {}", userId, e.getMessage());
+            saveLogSafe(userId, null, ipAddress, deviceFingerprint,
+                    "STREAM_FAILED: " + e.getMessage(), "DOWNLOAD_STREAM", 0.0, null, e.getMessage(), userEmail, jwtToken, null, null);
             return Flux.error(new RuntimeException("Token Validation Failed: " + e.getMessage()));
         }
 
         return Mono.fromCallable(() -> productServiceClient.getProductStorageMetadata(productId))
                 .flatMapMany(meta -> processDownloadStream(userId, productId, deviceFingerprint, meta, offset, length))
                 .doOnComplete(() -> {
-                    logDownloadActivity(userId, productId, ipAddress, deviceFingerprint,
-                            "STREAM_SUCCESS", "DOWNLOAD_STREAM", 0.0, null, null, userEmail, jwtToken).subscribe();
+                    saveLogSafe(userId, productId, ipAddress, deviceFingerprint,
+                            "STREAM_SUCCESS", "DOWNLOAD_STREAM", 0.0, null, null, userEmail, jwtToken, null, null);
                 })
                 .doOnError(e -> {
-                    logDownloadActivity(userId, productId, ipAddress, deviceFingerprint,
-                            "STREAM_FAILED: " + e.getMessage(), "DOWNLOAD_STREAM", 0.0, null, e.getMessage(), userEmail, jwtToken).subscribe();
+                    saveLogSafe(userId, productId, ipAddress, deviceFingerprint,
+                            "STREAM_FAILED: " + e.getMessage(), "DOWNLOAD_STREAM", 0.0, null, e.getMessage(), userEmail, jwtToken, null, null);
                 });
     }
 
+    // 3. Verify Preconditions
     private Mono<Boolean> verifyPreconditions(UUID userId, UUID productId, String ipAddress,
                                               String deviceFingerprint, String token) {
         log.info("Verifying preconditions for user: {}, product: {}", userId, productId);
@@ -108,6 +111,7 @@ public class DownloadService {
         return Mono.zip(licenseCheck, fraudCheck).map(tuple -> true);
     }
 
+    // 4. Process Download Stream
     private Flux<DataBuffer> processDownloadStream(UUID userId, UUID productId, String deviceFingerprint,
                                                    InternalProductStorageDto meta, long offset, long length) {
         log.info("Processing download stream for user: {}, product: {}, bucket: {}",
@@ -117,7 +121,6 @@ public class DownloadService {
         if (meta.getEncryptedAssetKey() != null && !meta.getEncryptedAssetKey().isEmpty()) {
             plainAssetKey = kmsService.decryptAssetKey(meta.getEncryptedAssetKey());
         }
-
         final String finalPlainAssetKey = plainAssetKey;
 
         return storageService.fetchFileStream(meta.getStorageBucket(), meta.getObjectKey(), offset, length)
@@ -131,12 +134,13 @@ public class DownloadService {
                         }
 
                         String fingerprintPayload = fingerprintService.generatePayload(
-                                userId, productId, LocalDateTime.now().toString(), deviceFingerprint, meta.getFileHash() != null ? meta.getFileHash() : "unknown-hash"
+                                userId, productId, LocalDateTime.now().toString(), deviceFingerprint,
+                                meta.getFileHash() != null ? meta.getFileHash() : "unknown-hash"
                         );
 
                         String mimeType = meta.getContentType();
                         if (mimeType == null || mimeType.isEmpty()) {
-                            String objectKeyLower = meta.getObjectKey() != null ? meta.getObjectKey().toLowerCase() : "";
+                            String objectKeyLower = meta.getObjectKey().toLowerCase();
                             if (objectKeyLower.endsWith(".pdf")) mimeType = "application/pdf";
                             else if (objectKeyLower.endsWith(".zip")) mimeType = "application/zip";
                             else if (objectKeyLower.endsWith(".png")) mimeType = "image/png";
@@ -155,83 +159,68 @@ public class DownloadService {
                         return DataBufferUtils.readInputStream(() -> digestStream, new DefaultDataBufferFactory(), 8192)
                                 .doOnComplete(() -> {
                                     byte[] hashBytes = digest.digest();
-                                    StringBuilder sb = new StringBuilder();
-                                    for (byte b : hashBytes) {
-                                        sb.append(String.format("%02x", b));
-                                    }
-                                    String finalHash = sb.toString();
-                                    logDownloadActivity(userId, productId, "stream_ip", deviceFingerprint, "STREAM_SUCCESS", fingerprintPayload, finalHash).subscribe();
+                                    String finalHash = bytesToHex(hashBytes);
+                                    log.info("Computed delivered file hash: {}", finalHash);
+                                    saveLogSafe(userId, productId, "stream_ip", deviceFingerprint,
+                                            "STREAM_SUCCESS", fingerprintPayload, finalHash);
                                 });
                     } catch (Exception e) {
-                        log.error("Failed to process file stream: {}", e.getMessage(), e);
+                        log.error("Failed to process file stream", e);
                         return Flux.error(new RuntimeException("Failed to process file stream: " + e.getMessage(), e));
                     }
                 });
     }
 
-    private Mono<DownloadLog> logDownloadActivity(
-            UUID userId, UUID productId, String ipAddress, String deviceFingerprint,
-            String status, String action, Double riskScore, UUID licenseId, String reason,
-            String userEmail, String token) {
-        return logDownloadActivity(userId, productId, ipAddress, deviceFingerprint, status, action, riskScore, licenseId, reason, userEmail, token, null, null);
-    }
-
-    private Mono<DownloadLog> logDownloadActivity(
-            UUID userId, UUID productId, String ipAddress, String deviceFingerprint,
-            String status, String fingerprintPayload, String deliveredHash) {
-        return logDownloadActivity(userId, productId, ipAddress, deviceFingerprint, status, "DOWNLOAD_STREAM", 0.0, null, null, null, null, fingerprintPayload, deliveredHash);
-    }
-
-    private Mono<DownloadLog> logDownloadActivity(
-            UUID userId,
-            UUID productId,
-            String ipAddress,
-            String deviceFingerprint,
-            String status,
-            String action,
-            Double riskScore,
-            UUID licenseId,
-            String reason,
-            String userEmail,
-            String token,
-            String fingerprintPayload,
-            String deliveredHash
-    ) {
-        SecurityLogRequest logRequest = SecurityLogRequest.builder()
-                .userId(userId != null ? userId.toString() : null)
-                .userEmail(userEmail)
-                .action(action)
-                .productId(productId)
-                .ipAddress(ipAddress)
-                .deviceFingerprint(deviceFingerprint)
-                .riskScore(riskScore != null ? riskScore : 0.0)
-                .status(status.contains("SUCCESS") || status.contains("ISSUED") ? "ALLOWED" : "BLOCKED")
-                .reason(reason != null ? reason : status)
-                .licenseId(licenseId)
-                .build();
-
+    // 5. Log an toàn - dùng JDBC trong boundedElastic
+    private void saveLogSafe(UUID userId, UUID productId, String ipAddress, String deviceFingerprint,
+                             String status, String action, Double riskScore, UUID licenseId, String reason,
+                             String userEmail, String token, String fingerprintPayload, String deliveredHash) {
         Mono.fromRunnable(() -> {
             try {
-                paymentServiceClient.createLog(logRequest, "Bearer " + token);
-            } catch (Exception e) {
-                log.error("Failed to send security log", e);
-            }
-        }).subscribe();
+                log.info("saveLogSafe: userId={}, productId={}, status={}", userId, productId, status);
 
-        DownloadLog log = DownloadLog.builder()
-                .id(UUID.randomUUID())
-                .userId(userId)
-                .productId(productId)
-                .ipAddress(ipAddress)
-                .deviceFingerprint(deviceFingerprint)
-                .timestamp(LocalDateTime.now())
-                .status(status)
-                .fingerprintPayload(fingerprintPayload)
-                .deliveredFileHash(deliveredHash)
-                .build();
-        return downloadLogRepository.save(log);
+                SecurityLogRequest logRequest = SecurityLogRequest.builder()
+                        .userId(userId != null ? userId.toString() : null)
+                        .userEmail(userEmail)
+                        .action(action)
+                        .productId(productId)
+                        .ipAddress(ipAddress)
+                        .deviceFingerprint(deviceFingerprint)
+                        .riskScore(riskScore != null ? riskScore : 0.0)
+                        .status(status.contains("SUCCESS") || status.contains("ISSUED") ? "ALLOWED" : "BLOCKED")
+                        .reason(reason != null ? reason : status)
+                        .licenseId(licenseId)
+                        .build();
+
+                try {
+                    paymentServiceClient.createLog(logRequest, "Bearer " + token);
+                } catch (Exception e) {
+                    log.error("Failed to send security log to payment-service", e);
+                }
+
+                // Gọi JDBC đồng bộ
+                logService.saveDownloadLog(userId, productId, ipAddress, deviceFingerprint,
+                        status, fingerprintPayload, deliveredHash);
+                log.info("✅ Download log saved (JDBC) with hash: {}", deliveredHash);
+            } catch (Exception e) {
+                log.error("❌ Failed to save download log (safe)", e);
+            }
+        }).subscribeOn(Schedulers.boundedElastic()).subscribe();
     }
 
+    // Overloads
+    private void saveLogSafe(UUID userId, UUID productId, String ipAddress, String deviceFingerprint,
+                             String status, String action, Double riskScore, UUID licenseId, String reason,
+                             String userEmail, String token) {
+        saveLogSafe(userId, productId, ipAddress, deviceFingerprint, status, action, riskScore, licenseId, reason, userEmail, token, null, null);
+    }
+
+    private void saveLogSafe(UUID userId, UUID productId, String ipAddress, String deviceFingerprint,
+                             String status, String fingerprintPayload, String deliveredHash) {
+        saveLogSafe(userId, productId, ipAddress, deviceFingerprint, status, "DOWNLOAD_STREAM", 0.0, null, null, null, null, fingerprintPayload, deliveredHash);
+    }
+
+    // Helpers
     private String extractEmailFromToken(String token) {
         try {
             SignedJWT signedJWT = SignedJWT.parse(token);
@@ -242,20 +231,26 @@ public class DownloadService {
         }
     }
 
+    private String bytesToHex(byte[] hash) {
+        StringBuilder sb = new StringBuilder();
+        for (byte b : hash) {
+            sb.append(String.format("%02x", b));
+        }
+        return sb.toString();
+    }
+
     public Mono<DownloadMetadata> getDownloadMetadata(String token, UUID userId, String ipAddress, String deviceFingerprint) {
-        UUID productId = tokenService.validateToken(token, userId, ipAddress, deviceFingerprint);
-        return Mono.fromCallable(() -> productServiceClient.getProductStorageMetadata(productId))
-                .map(meta -> {
-                    String filename = null;
-                    String objectKey = meta.getObjectKey();
-                    if (objectKey != null && objectKey.contains("/")) {
-                        filename = objectKey.substring(objectKey.lastIndexOf("/") + 1);
-                    }
-                    if (filename == null || filename.isBlank()) {
-                        filename = "downloaded_file";
-                    }
-                    return new DownloadMetadata(productId, filename, meta.getContentType());
-                });
+        try {
+            UUID productId = tokenService.validateToken(token, userId, ipAddress, deviceFingerprint);
+            return Mono.fromCallable(() -> productServiceClient.getProductStorageMetadata(productId))
+                    .map(meta -> {
+                        String filename = meta.getObjectKey().contains("/") ?
+                                meta.getObjectKey().substring(meta.getObjectKey().lastIndexOf("/") + 1) : "downloaded_file";
+                        return new DownloadMetadata(productId, filename, meta.getContentType());
+                    });
+        } catch (Exception e) {
+            return Mono.error(e);
+        }
     }
 
     public record DownloadMetadata(UUID productId, String filename, String contentType) {}
