@@ -29,6 +29,8 @@ WORKDIR /app
 RUN apk add --no-cache curl
 
 RUN addgroup -S spring && adduser -S spring -G spring
+RUN mkdir -p /app/uploads/avatars \
+    && chown -R spring:spring /app/uploads
 USER spring:spring
 
 COPY --from=builder /app/user-service/target/*.jar app.jar

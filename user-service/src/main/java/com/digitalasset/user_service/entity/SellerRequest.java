@@ -3,10 +3,13 @@ package com.digitalasset.user_service.entity;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.annotations.UuidGenerator;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.UUID;
 
 @Entity
@@ -46,6 +49,19 @@ public class SellerRequest {
 
     @Column(name = "rejection_reason", length = 1000)
     private String rejectionReason;
+
+    @Column(name = "phone_number", length = 20)
+    private String phoneNumber;
+
+    @Column(name = "business_name", length = 255)
+    private String businessName; // tên cửa hàng (optional)
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private Map<String, String> bankAccount; // lưu {bankName, accountNumber, accountName}
+
+    @Column(name = "accepted_terms", nullable = false)
+    private Boolean acceptedTerms = false;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

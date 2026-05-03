@@ -33,6 +33,7 @@ public class User {
 
     private String lastName;
 
+    @Column(columnDefinition = "TEXT")
     private String avatar;
 
     private LocalDate birthDate;

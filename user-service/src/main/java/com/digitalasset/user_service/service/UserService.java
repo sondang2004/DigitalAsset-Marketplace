@@ -1,5 +1,6 @@
 package com.digitalasset.user_service.service;
 
+import com.digitalasset.user_service.dto.request.BecomeSellerRequest;
 import com.digitalasset.user_service.service.AuditService;
 import com.digitalasset.user_service.dto.request.CreateUserRequest;
 import com.digitalasset.user_service.dto.request.UpdateUserRequest;
@@ -10,6 +11,7 @@ import com.digitalasset.user_service.entity.User;
 import com.digitalasset.user_service.entity.UserRole;
 import com.digitalasset.user_service.entity.UserStatus;
 import com.digitalasset.user_service.repository.UserRepository;
+import jakarta.persistence.criteria.Predicate;
 import jakarta.ws.rs.core.Response;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,11 +22,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -39,6 +43,7 @@ public class UserService {
 
     private final Keycloak keycloak;
     private final UserRepository userRepository;
+    private final SellerRequestService sellerRequestService;
 
     @Transactional
     public void registerUser(CreateUserRequest request) {
@@ -162,13 +167,11 @@ public class UserService {
                 });
     }
 
-    private final SellerRequestService sellerRequestService;
-
     @Transactional
-    public void requestSellerStatus(String userId, String username, String email, String reason) {
+    public void requestSellerStatus(String userId, String username, String email, BecomeSellerRequest request) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
-        sellerRequestService.createRequest(userId, user.getUsername(), user.getEmail(), reason);
+        sellerRequestService.createRequest(userId, user.getUsername(), user.getEmail(), request);
     }
 
     @PreAuthorize("hasAuthority('ADMIN')")
@@ -198,10 +201,48 @@ public class UserService {
         return UserRole.BUYER;
     }
 
-    public Page<User> getAllUsers(String search, Pageable pageable) {
-        if (search != null && !search.trim().isEmpty()) {
-            return userRepository.searchUsers(search.trim(), pageable);
-        }
-        return userRepository.findAll(pageable);
+    public Page<User> getAllUsers(String search, String role, String status, Pageable pageable) {
+        Specification<User> spec = (root, query, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            // 1. Filter theo search (email hoặc username)
+            if (search != null && !search.trim().isEmpty()) {
+                String searchPattern = "%" + search.trim().toLowerCase() + "%";
+                Predicate emailPredicate = criteriaBuilder.like(
+                        criteriaBuilder.lower(root.get("email")),
+                        searchPattern
+                );
+                Predicate usernamePredicate = criteriaBuilder.like(
+                        criteriaBuilder.lower(root.get("username")),
+                        searchPattern
+                );
+                predicates.add(criteriaBuilder.or(emailPredicate, usernamePredicate));
+            }
+
+            // 2. Filter theo role (nếu có và khác "ALL")
+            if (role != null && !role.isEmpty() && !role.equals("ALL")) {
+                try {
+                    UserRole userRole = UserRole.valueOf(role);
+                    predicates.add(criteriaBuilder.equal(root.get("role"), userRole));
+                } catch (IllegalArgumentException e) {
+                    log.warn("Invalid role value: {}", role);
+                }
+            }
+
+            // 3. Filter theo status (nếu có và khác "ALL")
+            if (status != null && !status.isEmpty() && !status.equals("ALL")) {
+                try {
+                    UserStatus userStatus = UserStatus.valueOf(status);
+                    predicates.add(criteriaBuilder.equal(root.get("status"), userStatus));
+                } catch (IllegalArgumentException e) {
+                    log.warn("Invalid status value: {}", status);
+                }
+            }
+
+            return criteriaBuilder.and(predicates.toArray(new Predicate[0]));
+        };
+
+        // Thực hiện query với specification và phân trang
+        return userRepository.findAll(spec, pageable);
     }
 }

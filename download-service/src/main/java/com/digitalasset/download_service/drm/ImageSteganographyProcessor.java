@@ -4,9 +4,7 @@ import org.springframework.stereotype.Component;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
+import java.io.*;
 import java.nio.charset.StandardCharsets;
 
 @Component
@@ -14,53 +12,62 @@ public class ImageSteganographyProcessor implements WatermarkProcessor {
 
     @Override
     public boolean supports(String mimeType) {
-        return mimeType != null && mimeType.startsWith("image/") && !mimeType.equalsIgnoreCase("image/jpeg");
+        // Hỗ trợ PNG và JPEG
+        return mimeType != null && (mimeType.equals("image/png") || mimeType.equals("image/jpeg"));
     }
 
     @Override
     public InputStream process(InputStream input, String fingerprintPayload) throws Exception {
-        // Đọc toàn bộ input stream thành byte array
-        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-        byte[] data = new byte[8192];
-        int nRead;
-        while ((nRead = input.read(data)) != -1) {
-            buffer.write(data, 0, nRead);
-        }
-        byte[] imageBytes = buffer.toByteArray();
-
-        // Tạo ByteArrayInputStream mới để ImageIO có thể đọc
-        ByteArrayInputStream bais = new ByteArrayInputStream(imageBytes);
-        BufferedImage image = ImageIO.read(bais);
+        // Đọc ảnh
+        BufferedImage image = ImageIO.read(input);
         if (image == null) {
-            // Nếu vẫn không đọc được, ném ngoại lệ rõ ràng
-            throw new IllegalArgumentException("Cannot decode image stream. Possibly corrupted or not an image.");
+            throw new IllegalArgumentException("Cannot decode image stream");
         }
 
-        // Tạo payload với marker kết thúc
-        byte[] payloadBytes = (fingerprintPayload + "||EOF").getBytes(StandardCharsets.UTF_8);
-        int payloadIndex = 0;
+        byte[] payloadBytes = fingerprintPayload.getBytes(StandardCharsets.UTF_8);
+        int payloadLen = payloadBytes.length;
+        if (payloadLen == 0) {
+            return input;
+        }
+
+        int width = image.getWidth();
+        int height = image.getHeight();
+        long totalPixels = (long) width * height;
+        // Cần 32 bit cho length (4 byte) + payload bits
+        long requiredBits = 32L + payloadLen * 8L;
+        if (totalPixels < requiredBits) {
+            throw new IllegalArgumentException("Image too small to embed watermark.");
+        }
+
+        // 1. Ghi độ dài payload (4 bytes, 32 bit) vào 32 pixel đầu
+        for (int i = 0; i < 32; i++) {
+            int bit = (payloadLen >> (31 - i)) & 1;
+            int x = i % width;
+            int y = i / width;
+            int rgb = image.getRGB(x, y);
+            int blue = rgb & 0xFF;
+            blue = (blue & 0xFE) | bit;
+            image.setRGB(x, y, (rgb & 0xFFFF00) | blue);
+        }
+
+        // 2. Ghi payload bits
         int bitIndex = 0;
-
-        outerLoop:
-        for (int y = 0; y < image.getHeight(); y++) {
-            for (int x = 0; x < image.getWidth(); x++) {
-                if (payloadIndex >= payloadBytes.length) break outerLoop;
-
-                int pixel = image.getRGB(x, y);
-                int blue = pixel & 0xff;
-                int bit = (payloadBytes[payloadIndex] >> bitIndex) & 1;
-                blue = (blue & 0xfe) | bit;
-                pixel = (pixel & 0xffffff00) | blue;
-                image.setRGB(x, y, pixel);
-
-                bitIndex++;
-                if (bitIndex == 8) {
-                    bitIndex = 0;
-                    payloadIndex++;
-                }
+        int pixelIndex = 32;
+        for (byte b : payloadBytes) {
+            for (int i = 7; i >= 0; i--) {
+                int bit = (b >> i) & 1;
+                int x = pixelIndex % width;
+                int y = pixelIndex / width;
+                if (y >= height) break;
+                int rgb = image.getRGB(x, y);
+                int blue = rgb & 0xFF;
+                blue = (blue & 0xFE) | bit;
+                image.setRGB(x, y, (rgb & 0xFFFF00) | blue);
+                pixelIndex++;
             }
         }
 
+        // Ghi ảnh dưới dạng PNG (giữ nguyên LSB)
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         ImageIO.write(image, "png", baos);
         return new ByteArrayInputStream(baos.toByteArray());

@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.UUID;
 
 @Data
@@ -17,6 +18,10 @@ public class BecomeSellerResponse {
     private String reason;
     private String status;
     private LocalDateTime createdAt;
+    private String phoneNumber;
+    private String businessName;
+    private Map<String, String> bankAccount;
+    private Boolean acceptedTerms;
     private String rejectionReason;
 
     public static BecomeSellerResponse fromEntity(SellerRequest request) {
@@ -26,6 +31,10 @@ public class BecomeSellerResponse {
                 .userName(request.getUsername())
                 .email(request.getEmail())
                 .reason(request.getReason())
+                .phoneNumber(request.getPhoneNumber())
+                .businessName(request.getBusinessName())
+                .bankAccount(request.getBankAccount())
+                .acceptedTerms(request.getAcceptedTerms())
                 .status(request.getStatus().name())
                 .createdAt(request.getCreatedAt())
                 .rejectionReason(request.getRejectionReason())

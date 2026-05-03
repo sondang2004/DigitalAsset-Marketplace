@@ -98,6 +98,7 @@ public class ReportService {
                 .targetUser(report.getTargetUserEmail())
                 .productId(report.getProductId())
                 .product(report.getProductName())
+                .evidenceFileUrl(report.getEvidenceFileUrl())
                 .reason(report.getReason())
                 .reporterInfo(report.getReporterEmail())
                 .status(report.getStatus().name())

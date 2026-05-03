@@ -4,7 +4,11 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDDocumentInformation;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.common.PDMetadata;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.xmpbox.XMPMetadata;
+import org.apache.xmpbox.schema.DublinCoreSchema;
+import org.apache.xmpbox.xml.XmpSerializer;
 import org.springframework.stereotype.Component;
 
 import java.io.ByteArrayInputStream;
@@ -22,22 +26,38 @@ public class PdfWatermarkProcessor implements WatermarkProcessor {
     @Override
     public InputStream process(InputStream input, String fingerprintPayload) throws Exception {
         try (PDDocument document = PDDocument.load(input)) {
-            // Layer 1: Metadata injection
+            // 1. XMP metadata (bền hơn custom metadata)
+            XMPMetadata xmp = XMPMetadata.createXMPMetadata();
+            DublinCoreSchema dc = xmp.createAndAddDublinCoreSchema();
+            dc.setDescription(fingerprintPayload);
+            XmpSerializer serializer = new XmpSerializer();
+            ByteArrayOutputStream xmpBaos = new ByteArrayOutputStream();
+            serializer.serialize(xmp, xmpBaos, true);
+            PDMetadata metadata = new PDMetadata(document);
+            metadata.importXMPMetadata(xmpBaos.toByteArray());
+            document.getDocumentCatalog().setMetadata(metadata);
+
+            // 2. Custom metadata (fallback)
             PDDocumentInformation info = document.getDocumentInformation();
             info.setCustomMetadataValue("DRM_TRACKER", fingerprintPayload);
 
-            // Layer 2 & 3: Content Stream Injection (Survives export)
-            if (document.getNumberOfPages() > 0) {
-                PDPage firstPage = document.getPage(0);
-                
-                // Add an invisible micro-text to the top left of the content stream
-                try (PDPageContentStream contentStream = new PDPageContentStream(document, firstPage, PDPageContentStream.AppendMode.APPEND, true, true)) {
-                    contentStream.beginText();
-                    contentStream.setFont(PDType1Font.HELVETICA, 0.1f);
-                    contentStream.setNonStrokingColor(255, 255, 255); // White on white usually, or microscopic
-                    contentStream.newLineAtOffset(5, 5);
-                    contentStream.showText(fingerprintPayload);
-                    contentStream.endText();
+            // 3. Thêm text ẩn (màu xám nhạt, cỡ 8pt) trên mỗi trang – bền hơn
+            for (PDPage page : document.getPages()) {
+                try (PDPageContentStream cs = new PDPageContentStream(document, page, PDPageContentStream.AppendMode.APPEND, true, true)) {
+                    cs.beginText();
+                    cs.setFont(PDType1Font.HELVETICA, 8);
+                    cs.setNonStrokingColor(200, 200, 200); // xám nhạt
+                    float width = page.getMediaBox().getWidth();
+                    float height = page.getMediaBox().getHeight();
+                    // In nhiều lần dàn trải
+                    for (float y = 30; y < height - 30; y += 60) {
+                        for (float x = 30; x < width - 30; x += 150) {
+                            cs.newLineAtOffset(x, y);
+                            cs.showText(fingerprintPayload);
+                            cs.newLineAtOffset(-x, -y);
+                        }
+                    }
+                    cs.endText();
                 }
             }
 

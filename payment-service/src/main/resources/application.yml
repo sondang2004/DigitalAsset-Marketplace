@@ -129,6 +129,8 @@ app:
   jwt:
     issuer: ${keycloak.server-url}/realms/${keycloak.realm}
 
+  storage:
+    report-evidence-path: /app/uploads/reports
 logging:
   level:
     com.digitalasset.payment_service: DEBUG

@@ -47,7 +47,8 @@ public class SecurityConfig {
                                 "/payment/api/v1/public/**",
 
                                 // USER SERVICE PUBLIC APIS
-                                "/user/api/v1/users"
+                                "/user/api/v1/users",
+                                "/uploads/**"
                         ).permitAll()
                         .anyExchange().authenticated()
                 )

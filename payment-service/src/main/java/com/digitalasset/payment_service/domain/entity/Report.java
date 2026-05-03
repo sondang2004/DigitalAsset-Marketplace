@@ -25,7 +25,7 @@ public class Report {
     @Column(nullable = false, length = 50)
     private String type; // COPYRIGHT, SPAM, FRAUD, ABUSE, OTHER
 
-    @Column(name = "target_user_id", nullable = false)
+    @Column(name = "target_user_id")
     private String targetUserId;
 
     @Column(name = "target_user_email")
@@ -36,6 +36,9 @@ public class Report {
 
     @Column(name = "product_name")
     private String productName;
+
+    @Column(name = "evidence_file_url", length = 1000)
+    private String evidenceFileUrl;
 
     @Column(columnDefinition = "TEXT", nullable = false)
     private String reason;

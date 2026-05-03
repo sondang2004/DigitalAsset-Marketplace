@@ -19,7 +19,7 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: validate
+      ddl-auto: update
     properties:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
@@ -29,6 +29,11 @@ spring:
         order_inserts: true
         order_updates: true
     show-sql: false
+
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 5MB
 
   mail:
     host: ${MAIL_HOST:smtp.gmail.com}
@@ -103,6 +108,9 @@ app:
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
   jwt:
     issuer: ${keycloak.server-url}/realms/${keycloak.realm}
+  upload:
+    dir: uploads/avatars
+
 
 logging:
   level:

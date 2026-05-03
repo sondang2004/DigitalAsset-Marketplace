@@ -271,6 +271,9 @@ services:
       timeout: 10s
       retries: 3
 
+    volumes:
+      - ./uploads:/app/uploads
+
   download-service:
     build:
       context: .

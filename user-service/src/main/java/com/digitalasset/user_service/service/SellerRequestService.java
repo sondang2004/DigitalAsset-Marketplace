@@ -1,5 +1,6 @@
 package com.digitalasset.user_service.service;
 
+import com.digitalasset.user_service.dto.request.BecomeSellerRequest;
 import com.digitalasset.user_service.dto.response.BecomeSellerResponse;
 import com.digitalasset.user_service.entity.SellerRequest;
 import com.digitalasset.user_service.entity.SellerStatus;
@@ -26,7 +27,7 @@ public class SellerRequestService {
     private final KeycloakAdminService keycloakAdminService;
 
     @Transactional
-    public void createRequest(String userId, String username, String email, String reason){
+    public void createRequest(String userId, String username, String email, BecomeSellerRequest request){
         boolean exists = sellerRequestRepository.existsByUserIdAndStatus(userId, SellerStatus.PENDING);
         if(exists){
             throw new AppException(ErrorCode.REQUEST_ALREADY_EXISTS);
@@ -35,7 +36,11 @@ public class SellerRequestService {
                 .userId(userId)
                 .username(username)
                 .email(email)
-                .reason(reason)
+                .reason(request.getReason())
+                .phoneNumber(request.getPhoneNumber())
+                .businessName(request.getBusinessName())
+                .bankAccount(request.getBankAccount())
+                .acceptedTerms(request.getAcceptedTerms())
                 .status(SellerStatus.PENDING)
                 .build();
         sellerRequestRepository.save(sellerRequest);
@@ -80,5 +85,9 @@ public class SellerRequestService {
     public SellerRequest getRequestByUser(String userId){
         return sellerRequestRepository.findByUserIdAndStatus(userId, SellerStatus.PENDING)
                 .orElse(null);
+    }
+
+    public boolean hasPendingRequest(String userId){
+        return sellerRequestRepository.existsByUserIdAndStatus(userId, SellerStatus.PENDING);
     }
 }

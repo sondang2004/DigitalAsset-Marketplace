@@ -4,11 +4,16 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDDocumentInformation;
+import org.mp4parser.Box;
+import org.mp4parser.IsoFile;
+import org.mp4parser.boxes.iso14496.part12.UserDataBox;
 import org.springframework.stereotype.Service;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.*;
+import java.nio.channels.Channels;
+import java.nio.channels.WritableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Enumeration;
@@ -36,6 +41,8 @@ public class ForensicExtractionService {
                 return extractFromPdf(fileBytes);
             } else if (lowerName.endsWith(".zip")) {
                 return extractFromZip(fileBytes);
+            } else if (lowerName.endsWith(".mp4")) {
+                return extractFromMp4(fileBytes);
             } else {
                 // Thử fallback trước, nếu không thì thử LSB (ảnh)
                 ExtractionResult result = extractFromFallback(fileBytes);
@@ -163,6 +170,62 @@ public class ForensicExtractionService {
         }
     }
 
+    // ========== MP4 extraction ==========
+    private ExtractionResult extractFromMp4(byte[] fileBytes) {
+        File tempMp4 = null;
+        try {
+            tempMp4 = File.createTempFile("extract_mp4_", ".mp4");
+            try (FileOutputStream fos = new FileOutputStream(tempMp4)) {
+                fos.write(fileBytes);
+            }
+            try (IsoFile isoFile = new IsoFile(tempMp4.getAbsolutePath())) {
+                UserDataBox udta = isoFile.getBoxes(UserDataBox.class).stream().findFirst().orElse(null);
+                if (udta != null) {
+                    // Tìm box "wmid" chứa payload
+                    Box wmid = udta.getBoxes().stream()
+                            .filter(b -> "wmid".equals(b.getType()))
+                            .findFirst().orElse(null);
+                    if (wmid != null) {
+                        try {
+                            // 1. Ghi toàn bộ box ra byte[]
+                            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                            WritableByteChannel channel = Channels.newChannel(baos);
+                            wmid.getBox(channel);
+
+                            byte[] raw = baos.toByteArray();
+
+                            if (raw.length <= 8) {
+                                log.warn("WMID box too small");
+                                return null;
+                            }
+
+                            // 2. Bỏ header MP4 (4 bytes size + 4 bytes type)
+                            byte[] data = Arrays.copyOfRange(raw, 8, raw.length);
+
+                            // 3. Convert sang string
+                            String encrypted = new String(data, StandardCharsets.UTF_8).trim();
+                            log.info("Extracted encrypted payload from MP4: {}", encrypted);
+
+                            // 4. Decrypt
+                            String decrypted = fingerprintService.decryptPayload(encrypted);
+                            return parsePayload(decrypted);
+
+                        } catch (Exception e) {
+                            log.error("Failed to extract WMID box", e);
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("MP4 extraction error", e);
+            }
+        } catch (Exception e) {
+            log.error("MP4 extraction failed", e);
+        } finally {
+            if (tempMp4 != null) tempMp4.delete();
+        }
+        return null;
+    }
+
     // ========== Fallback (text at end of file) ==========
     private ExtractionResult extractFromFallback(byte[] fileBytes) {
         int length = Math.min(fileBytes.length, 2000);
@@ -189,52 +252,50 @@ public class ForensicExtractionService {
             if (image == null) return null;
 
             int width = image.getWidth();
-            // Chỉ đọc tối đa 5000 pixel (tương đương payload 500 byte)
-            int maxPixels = 5000;
-            int pixelCount = 0;
+            int height = image.getHeight();
+            long totalPixels = (long) width * height;
 
-            ByteArrayOutputStream payloadBuffer = new ByteArrayOutputStream();
-            int currentByte = 0;
-            int bitIndex = 0;
+            // Đọc 4 byte (32 bit) độ dài payload
+            int payloadLen = 0;
+            for (int i = 0; i < 32; i++) {
+                int x = i % width;
+                int y = i / width;
+                int rgb = image.getRGB(x, y);
+                int blue = rgb & 0xFF;
+                int bit = blue & 1;
+                payloadLen = (payloadLen << 1) | bit;
+            }
 
-            outer:
-            for (int y = 0; y < image.getHeight(); y++) {
-                for (int x = 0; x < width; x++) {
-                    if (pixelCount >= maxPixels) break outer;
+            if (payloadLen <= 0 || payloadLen > totalPixels / 8) {
+                log.warn("Invalid payload length: {}", payloadLen);
+                return null;
+            }
+
+            // Đọc payload
+            byte[] payloadBytes = new byte[payloadLen];
+            int pixelIndex = 32;
+            for (int i = 0; i < payloadLen; i++) {
+                byte b = 0;
+                for (int j = 7; j >= 0; j--) {
+                    int x = pixelIndex % width;
+                    int y = pixelIndex / width;
+                    if (y >= height) return null;
                     int rgb = image.getRGB(x, y);
                     int blue = rgb & 0xFF;
                     int bit = blue & 1;
-                    currentByte = (currentByte << 1) | bit;
-                    bitIndex++;
-                    if (bitIndex == 8) {
-                        payloadBuffer.write(currentByte);
-                        currentByte = 0;
-                        bitIndex = 0;
-                        // Kiểm tra marker kết thúc
-                        byte[] partial = payloadBuffer.toByteArray();
-                        String partialStr = new String(partial, StandardCharsets.UTF_8);
-                        if (partialStr.contains("||EOF")) {
-                            break outer;
-                        }
-                    }
-                    pixelCount++;
+                    b = (byte) ((b << 1) | bit);
+                    pixelIndex++;
                 }
+                payloadBytes[i] = b;
             }
 
-            byte[] payloadBytes = payloadBuffer.toByteArray();
-            String raw = new String(payloadBytes, StandardCharsets.UTF_8);
-            int endIdx = raw.indexOf("||EOF");
-            if (endIdx > 0) {
-                raw = raw.substring(0, endIdx);
-                String decrypted = fingerprintService.decryptPayload(raw);
-                return parsePayload(decrypted);
-            } else {
-                log.warn("Image extraction: '||EOF' not found after {} pixels", pixelCount);
-            }
+            String encryptedPayload = new String(payloadBytes, StandardCharsets.UTF_8);
+            String decrypted = fingerprintService.decryptPayload(encryptedPayload);
+            return parsePayload(decrypted);
         } catch (Exception e) {
             log.error("Image LSB extraction failed", e);
+            return null;
         }
-        return null;
     }
 
     // ========== Helper: parse payload ==========

@@ -22,6 +22,7 @@ public class SecurityConfig {
             "/api/v1/profiles",
             "/api/v1/users",
             "/actuator/health",
+            "/uploads/**",
 //            "/internal/**",
             // Swagger
             "/v3/api-docs/**",

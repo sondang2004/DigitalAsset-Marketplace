@@ -15,6 +15,7 @@ public class AdminReportResponse {
     private String targetUser;
     private UUID productId;
     private String product;
+    private String evidenceFileUrl;
     private String reason;
     private String reporterInfo;
     private String status;

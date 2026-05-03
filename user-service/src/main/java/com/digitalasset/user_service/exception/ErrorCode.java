@@ -17,6 +17,12 @@ public enum ErrorCode {
     REQUEST_ALREADY_EXISTS(409, "Request already exists", HttpStatus.CONFLICT),
     REQUEST_NOT_FOUND(404, "Request not found", HttpStatus.NOT_FOUND),
     REQUEST_ALREADY_PROCESSED(409, "Request already processed", HttpStatus.CONFLICT),
+    ALREADY_SELLER(400, "You are already a seller", HttpStatus.BAD_REQUEST),
+
+    FILE_EMPTY(400, "File is empty", HttpStatus.BAD_REQUEST),
+    FILE_TOO_LARGE(400, "File size exceeds limit (max 5MB)", HttpStatus.BAD_REQUEST),
+    INVALID_FILE_TYPE(400, "Only image files are allowed", HttpStatus.BAD_REQUEST),
+    UPLOAD_FAILED(500, "Failed to upload file", HttpStatus.INTERNAL_SERVER_ERROR),
     ;
     private final int code;
     private final String message;
