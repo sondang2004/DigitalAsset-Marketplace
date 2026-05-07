@@ -316,6 +316,7 @@ public class ProductServiceImpl implements ProductService {
                 .demoUrl(product.getDemoUrl())
                 .status(product.getStatus().name())
                 .tags(product.getTags())
+                .categoryId(product.getCategory() != null ? product.getCategory().getId() : null)
                 .createdAt(product.getCreatedAt())
                 .updatedAt(product.getUpdatedAt())
                 .approvedAt(product.getApprovedAt())

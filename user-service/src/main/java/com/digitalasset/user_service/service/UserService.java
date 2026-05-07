@@ -245,4 +245,9 @@ public class UserService {
         // Thực hiện query với specification và phân trang
         return userRepository.findAll(spec, pageable);
     }
+
+    public User getUserBasicInfo(String userId) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+    }
 }

@@ -19,6 +19,9 @@ public class OrderResponse {
     private UUID id;
     private OrderStatus status;
     private BigDecimal totalAmount;
+    private BigDecimal subtotal;
+    private BigDecimal platformFee;
+    private BigDecimal discount;
     private LocalDateTime createdAt;
     private List<LicenseKeyDto> licenses;
 

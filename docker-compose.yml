@@ -197,6 +197,8 @@ services:
       DB_USER: cart_user
       DB_PASSWORD: cart123
 
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+
       KEYCLOAK_SERVER_URL: http://keycloak:8080
       KEYCLOAK_REALM: digital-asset
       KEYCLOAK_CLIENT_ID: cart-service
@@ -239,6 +241,8 @@ services:
       DB_NAME: payment_db
       DB_USER: payment_user
       DB_PASSWORD: payment123
+
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
 
       KEYCLOAK_SERVER_URL: http://keycloak:8080
       KEYCLOAK_REALM: digital-asset

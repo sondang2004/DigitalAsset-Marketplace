@@ -23,7 +23,8 @@ public class SecurityConfig {
             // Swagger
             "/v3/api-docs/**",
             "/swagger-ui/**",
-            "/swagger-ui.html"
+            "/swagger-ui.html",
+            "/api/cart/internal/**"
     };
     private final JwtDecoderConfiguration jwtDecoder;
 

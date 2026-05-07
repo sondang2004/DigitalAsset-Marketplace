@@ -71,20 +71,19 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, UUID> {
                                                     @Param("startDate") LocalDateTime startDate,
                                                     @Param("endDate") LocalDateTime endDate);
 
-    @Query("SELECT oi.productId, SUM(oi.quantity), SUM(oi.priceAtPurchase * oi.quantity) " +
-            "FROM OrderItem oi " +
-            "JOIN Order o ON oi.order.id = o.id " +
+    @Query("SELECT oi.productId, oi.productName, SUM(oi.quantity), SUM(oi.priceAtPurchase * oi.quantity) " +
+            "FROM OrderItem oi JOIN Order o ON oi.order.id = o.id " +
             "WHERE o.status = 'PAID' AND oi.sellerId = :sellerId " +
-            "GROUP BY oi.productId " +
+            "GROUP BY oi.productId, oi.productName " +
             "ORDER BY SUM(oi.priceAtPurchase * oi.quantity) DESC")
-    List<Object[]> findTopSellingProductsBySeller(@Param("sellerId") UUID sellerId, int limit);
+    List<Object[]> findTopSellingProductsBySeller(@Param("sellerId") UUID sellerId, Pageable pageable);
 
-    @Query("SELECT oi.productId, SUM(oi.quantity), SUM(oi.priceAtPurchase * oi.quantity) " +
+    @Query("SELECT oi.productId, oi.productName, SUM(oi.quantity), SUM(oi.priceAtPurchase * oi.quantity) " +
             "FROM OrderItem oi " +
             "JOIN Order o ON oi.order.id = o.id " +
             "WHERE o.status = 'PAID' AND oi.sellerId = :sellerId " +
             "AND o.createdAt BETWEEN :startDate AND :endDate " +
-            "GROUP BY oi.productId " +
+            "GROUP BY oi.productId, oi.productName " +
             "ORDER BY SUM(oi.priceAtPurchase * oi.quantity) DESC")
     List<Object[]> findTopSellingProductsBySellerAndDateRange(@Param("sellerId") UUID sellerId,
                                                               @Param("startDate") LocalDateTime startDate,

@@ -67,6 +67,9 @@ cart-service:
 product-service:
   url: ${PRODUCT_SERVICE_URL:http://product-service:8083/product}
 
+user-service:
+  url: ${USER_SERVICE_URL:http://user-service:8082/user}
+
 # Stripe configuration
 stripe:
   secret-key: ${STRIPE_SECRET_KEY}

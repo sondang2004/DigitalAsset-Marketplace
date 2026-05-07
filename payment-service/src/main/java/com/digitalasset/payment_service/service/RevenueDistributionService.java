@@ -17,18 +17,22 @@ import java.util.List;
 public class RevenueDistributionService {
 
     private final SellerRevenueRepository sellerRevenueRepository;
-    private static final BigDecimal PLATFORM_FEE_PERCENTAGE = new BigDecimal("0.30");
-    private static final BigDecimal SELLER_EARNINGS_PERCENTAGE = new BigDecimal("0.70");
+    private final PlatformFeeService platformFeeService;
+//    private static final BigDecimal PLATFORM_FEE_PERCENTAGE = new BigDecimal("0.10");
+//    private static final BigDecimal SELLER_EARNINGS_PERCENTAGE = new BigDecimal("0.90");
 
     @Transactional
     public void distributeRevenue(List<OrderItem> items) {
+        BigDecimal platformFeeRate = platformFeeService.getCurrentCommissionRate();
+        BigDecimal sellerEarningsRate = BigDecimal.ONE.subtract(platformFeeRate);
+
         for (OrderItem item : items) {
             BigDecimal quantity = new BigDecimal(item.getQuantity().toString());
             BigDecimal grossAmount = item.getPriceAtPurchase().multiply(quantity);
-            
-            BigDecimal platformFee = grossAmount.multiply(PLATFORM_FEE_PERCENTAGE).setScale(2, RoundingMode.HALF_EVEN);
-            BigDecimal netEarnings = grossAmount.multiply(SELLER_EARNINGS_PERCENTAGE).setScale(2, RoundingMode.HALF_EVEN);
-            
+
+            BigDecimal platformFee = grossAmount.multiply(platformFeeRate).setScale(2, RoundingMode.HALF_EVEN);
+            BigDecimal netEarnings = grossAmount.multiply(sellerEarningsRate).setScale(2, RoundingMode.HALF_EVEN);
+
             // Adjust for rounding differences to strictly equal grossAmount
             if (platformFee.add(netEarnings).compareTo(grossAmount) != 0) {
                 netEarnings = grossAmount.subtract(platformFee);

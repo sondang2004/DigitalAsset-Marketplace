@@ -41,6 +41,8 @@ public class SecurityConfig {
                                 "/product/api/v1/categories",
                                 "/product/api/v1/public/**",
                                 "/product/api/v1/recommendations/**",
+                                "/product/api/v1/products/*/reviews",
+                                "/product/api/v1/products/*/rating",
 
                                 // PAYMENT SERVICE PUBLIC APIS
                                 "/payment/api/v1/seller/top-sellers/**",

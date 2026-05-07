@@ -80,4 +80,15 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
 
     Page<Order> findByStatus(OrderStatus status, Pageable pageable);
 
+    @Query("SELECT DISTINCT o FROM Order o LEFT JOIN FETCH o.items WHERE o.userId = :userId")
+    Page<Order> findByUserIdWithItems(@Param("userId") String userId, Pageable pageable);
+
+    @Query("SELECT DISTINCT o FROM Order o LEFT JOIN FETCH o.items WHERE o.userId = :userId AND o.status = :status")
+    Page<Order> findByUserIdAndStatusWithItems(@Param("userId") String userId, @Param("status") OrderStatus status, Pageable pageable);
+
+    @Query("SELECT o.id FROM Order o WHERE o.userId = :userId")
+    Page<UUID> findOrderIdsByUserId(@Param("userId") String userId, Pageable pageable);
+
+    @Query("SELECT DISTINCT o FROM Order o LEFT JOIN FETCH o.items WHERE o.id IN :ids")
+    List<Order> findAllWithItemsByIds(@Param("ids") List<UUID> ids);
 }

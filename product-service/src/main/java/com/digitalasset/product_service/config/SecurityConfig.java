@@ -18,7 +18,9 @@ import org.springframework.security.web.SecurityFilterChain;
 public class SecurityConfig {
 
     private final String[] PUBLIC_ENDPOINTS = {
-            "/api/v1/products/**",     // Unified Product endpoints
+            "/api/v1/products/**",
+            "/api/v1/products/*/reviews",
+            "/api/v1/products/*/rating",
             "/api/v1/files/download/**",
             "/actuator/**",
             "/v3/api-docs/**",
@@ -28,8 +30,7 @@ public class SecurityConfig {
             "/api/v1/categories",
             "/api/v1/recommendations/**",
             "/api/v1/public/products/*/preview",
-            "/api/v1/products/*/reviews",     
-            "/api/v1/products/*/rating"
+            "/api/v1/internal/**"
     };
     
     private final JwtDecoderConfiguration jwtDecoder;

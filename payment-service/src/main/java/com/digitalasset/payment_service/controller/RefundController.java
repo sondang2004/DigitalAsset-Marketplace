@@ -44,6 +44,12 @@ public class RefundController {
             throw new IllegalStateException("Refund window has expired (30 days limit)");
         }
 
+        boolean alreadyRequested = refundRequestRepository.existsByOrderIdAndStatusNot(
+                request.getOrderId(), RefundStatus.REJECTED);
+        if (alreadyRequested) {
+            throw new IllegalStateException("A refund request has already been submitted for this order");
+        }
+
         RefundRequest refundRequest = RefundRequest.builder()
                 .order(order)
                 .userId(order.getUserId())

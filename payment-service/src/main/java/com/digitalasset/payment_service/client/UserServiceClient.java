@@ -9,7 +9,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 
 import java.util.UUID;
 
-@FeignClient(name = "user-service", url = "${user-service.url}", fallback = UserServiceFallback.class)
+@FeignClient(name = "user-service", url = "${user-service.url}", fallback = UserServiceFallback.class,
+        configuration = com.digitalasset.payment_service.config.FeignAuthInterceptor.class)
 public interface UserServiceClient {
     @GetMapping("/api/v1/users/{userId}")
     ApiResponse<UserInfoResponse>  getUserInfo(@PathVariable("userId") UUID userId);

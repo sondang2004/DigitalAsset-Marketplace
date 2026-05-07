@@ -187,4 +187,16 @@ public class UserController {
                 .message("Avatar deleted successfully")
                 .build();
     }
+
+    @GetMapping("/{userId}")
+    @PreAuthorize("permitAll()")
+    public ApiResponse<User> getUserById(@PathVariable String userId) {
+        User user = userService.getUserBasicInfo(userId);
+        return ApiResponse.<User>builder()
+                .code(HttpStatus.OK.value())
+                .message("User retrieved successfully")
+                .result(user)
+                .build();
+    }
+
 }

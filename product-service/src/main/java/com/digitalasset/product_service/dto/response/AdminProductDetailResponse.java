@@ -22,6 +22,7 @@ public class AdminProductDetailResponse {
     private String demoUrl;
     private String status;
     private Set<String> tags;
+    private UUID categoryId;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private LocalDateTime approvedAt;

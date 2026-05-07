@@ -4,6 +4,8 @@ import com.digitalasset.payment_service.dto.response.TopProductResponse;
 import com.digitalasset.payment_service.repository.OrderItemRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,13 +35,14 @@ public class SellerTopProductsService {
         } else if ("THIS_WEEK".equals(period)) {
             startDate = LocalDateTime.now().minusDays(7);
         }
-
+        
+        Pageable pageable = PageRequest.of(0, limit);
         List<Object[]> results;
         if (startDate != null) {
             results = orderItemRepository.findTopSellingProductsBySellerAndDateRange(
                     sellerId, startDate, endDate, limit);
         } else {
-            results = orderItemRepository.findTopSellingProductsBySeller(sellerId, limit);
+            results = orderItemRepository.findTopSellingProductsBySeller(sellerId, pageable);
         }
 
         AtomicInteger rank = new AtomicInteger(1);

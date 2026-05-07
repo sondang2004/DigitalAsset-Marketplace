@@ -35,6 +35,15 @@ public class Order {
     private OrderStatus status;
 
     @Column(nullable = false, precision = 12, scale = 2)
+    private BigDecimal subtotal;
+
+    @Column(nullable = false, precision = 12, scale = 2)
+    private BigDecimal platformFee;
+
+    @Column(nullable = false, precision = 12, scale = 2)
+    private BigDecimal discount;
+
+    @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal totalAmount;
 
     @CreationTimestamp

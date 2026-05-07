@@ -174,6 +174,7 @@ public class CartServiceImpl implements
         Map<UUID, List<String>> errors = new HashMap<>();
 
         for (CartItem item : cart.getItems()) {
+            if (!Boolean.TRUE.equals(item.getIsSelected())) continue;
             List<String> itemWarnings = new ArrayList<>();
             try {
                 ApiResponse<ProductResponse> response =
@@ -220,6 +221,7 @@ public class CartServiceImpl implements
 
             if (!itemWarnings.isEmpty()) {
                 errors.put(item.getProductId(), itemWarnings);
+                isValid = false;
             }
         }
 
@@ -233,16 +235,41 @@ public class CartServiceImpl implements
         if (!report.isValid()) {
             throw new RuntimeException("Cart contains invalid items. Please review warnings.");
         }
-
         Cart cart = getOrCreateCart(userId);
-        CartResponse response = mapToCartResponse(cart);
+        List<CartItem> selectedItems = cart.getItems().stream()
+                .filter(item -> Boolean.TRUE.equals(item.getIsSelected()))
+                .toList();
+
+        BigDecimal subtotal = BigDecimal.ZERO;
+        List<CartItemDto> selectedItemDtos = new ArrayList<>();
+        for (CartItem item : selectedItems) {
+            subtotal = subtotal.add(item.getAddedPrice());
+            selectedItemDtos.add(CartItemDto.builder()
+                    .productId(item.getProductId())
+                    .productName(item.getProductName())
+                    .productImageUrl(item.getProductImageUrl())
+                    .sellerId(item.getSellerId())
+                    .addedPrice(item.getAddedPrice())
+                    .currentPrice(item.getAddedPrice())
+                    .isSelected(true)
+                    .warnings(new ArrayList<>())
+                    .build());
+        }
+
+        BigDecimal discount = BigDecimal.ZERO;
+        if (cart.getCouponCode() != null && !cart.getCouponCode().isBlank()) {
+            discount = subtotal.multiply(new BigDecimal("0.10")).setScale(2, RoundingMode.HALF_UP);
+        }
+        BigDecimal afterDiscount = subtotal.subtract(discount);
+        BigDecimal platformFee = afterDiscount.multiply(PLATFORM_FEE_RATE).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal total = afterDiscount.add(platformFee).setScale(2, RoundingMode.HALF_UP);
 
         return CheckoutPayload.builder()
                 .userId(userId)
-                .items(response.getItems())
-                .subtotal(response.getSubtotal())
-                .platformFee(response.getPlatformFee())
-                .total(response.getTotal())
+                .items(selectedItemDtos)
+                .subtotal(subtotal)
+                .platformFee(platformFee)
+                .total(total)
                 .build();
     }
 
@@ -323,6 +350,17 @@ public class CartServiceImpl implements
                 .build();
     }
 
+    @Override
+    @Transactional
+    public CartResponse removeItems(String userId, List<UUID> productIds) {
+        Cart cart = getOrCreateCart(userId);
+        for (UUID productId : productIds) {
+            cart.removeItem(productId);
+        }
+        cartRepository.save(cart);
+        return mapToCartResponse(cart);
+    }
+
     // --- Helper Methods ---
 
     private Cart getOrCreateCart(String userId) {
@@ -345,7 +383,7 @@ public class CartServiceImpl implements
                     .sellerId(item.getSellerId())
                     .addedPrice(item.getAddedPrice())
                     .currentPrice(item.getAddedPrice())
-                    .isSelected(Boolean.TRUE.equals(item.getIsSelected()))
+                    .isSelected(item.getIsSelected() != null && item.getIsSelected())
                     .warnings(new ArrayList<>())
                     .build();
             itemDtos.add(dto);

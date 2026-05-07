@@ -16,7 +16,10 @@ import java.util.UUID;
 @AllArgsConstructor
 @Builder
 @Entity
-@Table(name = "refund_requests")
+@Table(name = "refund_requests", indexes = {
+        @Index(name = "idx_refund_status", columnList = "status"),
+        @Index(name = "idx_refund_order_id", columnList = "order_id")
+})
 public class RefundRequest {
 
     @Id
@@ -42,4 +45,11 @@ public class RefundRequest {
     private LocalDateTime requestedAt;
 
     private LocalDateTime resolvedAt;
+
+    // ========== THÊM 2 TRƯỜNG MỚI ==========
+    @Column(name = "resolution_note", columnDefinition = "TEXT")
+    private String resolutionNote;
+
+    @Column(name = "resolved_by")
+    private String resolvedBy;
 }

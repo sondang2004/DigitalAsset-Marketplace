@@ -6,6 +6,7 @@ import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.domain.Specification;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -46,6 +47,11 @@ public class ProductSpecification {
                 Join<Product, String> tagsJoin = root.join("tags");
                 predicates.add(tagsJoin.in(request.getTags()));
                 query.distinct(true); // Needed because of the collection join
+            }
+
+            if (request.getWithinDays() != null && request.getWithinDays() > 0) {
+                LocalDateTime fromDate = LocalDateTime.now().minusDays(request.getWithinDays());
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("createdAt"), fromDate));
             }
 
             return criteriaBuilder.and(predicates.toArray(new Predicate[0]));

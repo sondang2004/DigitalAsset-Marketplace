@@ -16,10 +16,11 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 public class ProductSearchRequest {
-    private String query; // fuzzy search on title/description
+    private String query;
     private UUID categoryId;
     private BigDecimal minPrice;
     private BigDecimal maxPrice;
     private List<String> tags;
-    private ProductStatus status; // defaults to APPROVED for public search
+    private ProductStatus status;
+    private Integer withinDays;
 }

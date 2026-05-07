@@ -10,6 +10,7 @@ import com.digitalasset.payment_service.dto.external.CheckoutPayload;
 import com.digitalasset.payment_service.dto.external.ProductResponse;
 import com.digitalasset.payment_service.dto.response.ApiResponse;
 import com.digitalasset.payment_service.dto.response.LicenseKeyDto;
+import com.digitalasset.payment_service.dto.response.OrderItemResponse;
 import com.digitalasset.payment_service.dto.response.OrderResponse;
 import com.digitalasset.payment_service.repository.OrderRepository;
 import lombok.RequiredArgsConstructor;
@@ -43,14 +44,16 @@ public class CheckoutService {
         }
 
         CheckoutPayload cartPayload = cartResponse.getResult();
+
         if (cartPayload.getItems() == null || cartPayload.getItems().isEmpty()) {
             throw new IllegalArgumentException("Cart is empty");
         }
+        if (cartPayload.getTotalAmount() == null || cartPayload.getTotalAmount().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalStateException("Invalid total amount from cart");
+        }
 
-        // 2. Validate products and calculate total
-        BigDecimal calculatedTotal = BigDecimal.ZERO;
+        // 2. Validate products và tạo orderItems
         List<OrderItem> orderItems = new ArrayList<>();
-
         for (CartItemDto cartItem : cartPayload.getItems()) {
             if (Boolean.FALSE.equals(cartItem.getIsSelected())) {
                 continue;
@@ -70,9 +73,6 @@ public class CheckoutService {
                 throw new IllegalStateException("Price mismatch for product: " + cartItem.getProductId());
             }
 
-            BigDecimal lineTotal = product.getPrice();
-            calculatedTotal = calculatedTotal.add(lineTotal);
-
             OrderItem orderItem = OrderItem.builder()
                     .productId(cartItem.getProductId())
                     .sellerId(product.getSellerId())
@@ -80,18 +80,32 @@ public class CheckoutService {
                     .quantity(1)
                     .productName(product.getTitle())
                     .build();
-
             orderItems.add(orderItem);
         }
+
         if (orderItems.isEmpty()) {
             throw new IllegalStateException("No selected items in cart");
         }
 
-        // 3. Create PENDING Order
+        // 3. Tính toán subtotal, platformFee, discount dựa trên orderItems (chính xác)
+        BigDecimal subtotal = orderItems.stream()
+                .map(OrderItem::getPriceAtPurchase)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal platformFee = cartPayload.getPlatformFee() != null ?
+                cartPayload.getPlatformFee() : subtotal.multiply(new BigDecimal("0.10"));
+
+        BigDecimal discount = subtotal.add(platformFee).subtract(cartPayload.getTotalAmount());
+        if (discount.compareTo(BigDecimal.ZERO) < 0) discount = BigDecimal.ZERO;
+
+        // 4. Tạo Order
         Order order = Order.builder()
                 .userId(userId)
                 .status(OrderStatus.PENDING)
-                .totalAmount(calculatedTotal)
+                .totalAmount(cartPayload.getTotalAmount())
+                .subtotal(subtotal)
+                .platformFee(platformFee)
+                .discount(discount)
                 .build();
 
         for (OrderItem item : orderItems) {
@@ -105,6 +119,9 @@ public class CheckoutService {
                 .id(order.getId())
                 .status(order.getStatus())
                 .totalAmount(order.getTotalAmount())
+                .subtotal(order.getSubtotal())
+                .platformFee(order.getPlatformFee())
+                .discount(order.getDiscount())
                 .createdAt(order.getCreatedAt())
                 .build();
     }
@@ -115,9 +132,9 @@ public class CheckoutService {
         Page<Order> orders;
 
         if(status != null) {
-            orders = orderRepository.findByUserIdAndStatus(userId, status, pageable);
+            orders = orderRepository.findByUserIdAndStatusWithItems(userId, status, pageable);
         } else {
-            orders = orderRepository.findByUserId(userId, pageable);
+            orders = orderRepository.findByUserIdWithItems(userId, pageable);
         }
 
         return orders.map(order -> {
@@ -131,12 +148,24 @@ public class CheckoutService {
                             .build())
                     .collect(Collectors.toList());
 
+            List<OrderItemResponse> orderItemResponses = order.getItems().stream()
+                    .map(item -> OrderItemResponse.builder()
+                            .productId(item.getProductId())
+                            .sellerId(item.getSellerId())
+                            .priceAtPurchase(item.getPriceAtPurchase())
+                            .build())
+                    .collect(Collectors.toList());
+
             return OrderResponse.builder()
                     .id(order.getId())
                     .status(order.getStatus())
                     .totalAmount(order.getTotalAmount())
+                    .subtotal(order.getSubtotal())
+                    .platformFee(order.getPlatformFee())
+                    .discount(order.getDiscount())
                     .createdAt(order.getCreatedAt())
                     .licenses(licenseDtos)
+                    .orderItems(orderItemResponses)
                     .build();
         });
     }

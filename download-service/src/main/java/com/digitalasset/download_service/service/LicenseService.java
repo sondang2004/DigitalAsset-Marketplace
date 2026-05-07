@@ -25,7 +25,7 @@ public class LicenseService {
     private final DownloadLimitRepository downloadLimitRepository;
     private final RevokedLicenseRepository revokedLicenseRepository;
 
-    private static final int MAX_DOWNLOADS_PER_LICENSE = 5;
+    private static final int MAX_DOWNLOADS_PER_LICENSE = 20;
 
     private static final int MAX_DEVICES_PER_LICENSE = 2;
     private final LicenseDeviceRepository licenseDeviceRepository;

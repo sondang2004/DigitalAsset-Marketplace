@@ -2,6 +2,7 @@ package com.digitalasset.payment_service.controller;
 
 import com.digitalasset.payment_service.domain.entity.Order;
 import com.digitalasset.payment_service.domain.entity.LicenseKey;
+import com.digitalasset.payment_service.domain.entity.OrderItem;
 import com.digitalasset.payment_service.domain.enums.OrderStatus;
 import com.digitalasset.payment_service.dto.response.*;
 import com.digitalasset.payment_service.repository.LicenseKeyRepository;
@@ -42,25 +43,42 @@ public class OrderController {
 
         List<LicenseKey> licenses = licenseKeyRepository.findByOrderItemOrderId(order.getId());
         List<LicenseKeyDto> licenseDtos = licenses.stream()
-                        .map(l -> LicenseKeyDto.builder()
-                                        .productId(l.getProductId())
-                                        .keyString(l.getKeyString())
-                                        .build())
-                        .collect(Collectors.toList());
+                .map(license -> {
+                    OrderItem orderItem = license.getOrderItem(); // Lấy orderItem từ license
+                    return LicenseKeyDto.builder()
+                            .productId(license.getProductId())
+                            .keyString(license.getKeyString())
+                            .productName(orderItem != null ? orderItem.getProductName() : null)
+                            .priceAtPurchase(orderItem != null ? orderItem.getPriceAtPurchase() : null)
+                            .build();
+                })
+                .collect(Collectors.toList());
+
+        List<OrderItemResponse> orderItemResponses = order.getItems().stream()
+                .map(item -> OrderItemResponse.builder()
+                        .productId(item.getProductId())
+                        .sellerId(item.getSellerId())
+                        .priceAtPurchase(item.getPriceAtPurchase())
+                        .build())
+                .collect(Collectors.toList());
 
         OrderResponse response = OrderResponse.builder()
-                        .id(order.getId())
-                        .status(order.getStatus())
-                        .totalAmount(order.getTotalAmount())
-                        .createdAt(order.getCreatedAt())
-                        .licenses(licenseDtos)
-                        .build();
+                .id(order.getId())
+                .status(order.getStatus())
+                .totalAmount(order.getTotalAmount())
+                .subtotal(order.getSubtotal())
+                .platformFee(order.getPlatformFee())
+                .discount(order.getDiscount())
+                .createdAt(order.getCreatedAt())
+                .licenses(licenseDtos)
+                .orderItems(orderItemResponses)
+                .build();
 
         return ApiResponse.<OrderResponse>builder()
             .code(200)
-        .message("Order fetched successfully")
-        .result(response)
-        .build();
+            .message("Order fetched successfully")
+            .result(response)
+            .build();
     }
 
     @GetMapping("/my-orders")

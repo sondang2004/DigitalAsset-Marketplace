@@ -26,7 +26,7 @@ public class AdminReportController {
         return ApiResponse.success(reportService.getAllPendingReports(pageable));
     }
 
-    @PatchMapping("/{id}/resolve")
+    @PostMapping("/{id}/resolve")
     public ApiResponse<Void> resolveReport(@PathVariable UUID id,
                                            @AuthenticationPrincipal Jwt jwt,
                                            @RequestParam(required = false) String resolutionNote) {

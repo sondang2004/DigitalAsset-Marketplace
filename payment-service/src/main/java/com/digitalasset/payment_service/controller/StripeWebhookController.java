@@ -1,6 +1,8 @@
 package com.digitalasset.payment_service.controller;
 
+import com.digitalasset.payment_service.client.CartServiceClient;
 import com.digitalasset.payment_service.domain.entity.Order;
+import com.digitalasset.payment_service.domain.entity.OrderItem;
 import com.digitalasset.payment_service.domain.entity.Payment;
 import com.digitalasset.payment_service.domain.enums.OrderStatus;
 import com.digitalasset.payment_service.domain.enums.PaymentStatus;
@@ -34,12 +36,16 @@ public class StripeWebhookController {
     @Value("${stripe.webhook-secret}")
     private String endpointSecret;
 
+    @Value("${internal.api.key}")
+    private String internalApiKey;
+
     private final PaymentRepository paymentRepository;
     private final OrderRepository orderRepository;
     private final LicenseGeneratorService licenseGeneratorService;
     private final RevenueDistributionService revenueDistributionService;
     private final SellerStatsUpdateService sellerStatsUpdateService;
     private final IdempotencyService idempotencyService;
+    private final CartServiceClient cartServiceClient;
 
     @PostMapping
     @Transactional
@@ -132,6 +138,15 @@ public class StripeWebhookController {
 
         // 3. Cập nhật seller stats
         sellerStatsUpdateService.updateSellerStatsForOrder(order);
+
+        for (OrderItem item : order.getItems()) {
+            try {
+                cartServiceClient.internalRemoveItem(order.getUserId(), internalApiKey, item.getProductId());
+                log.info("Removed product {} from cart of user {}", item.getProductId(), order.getUserId());
+            } catch (Exception e) {
+                log.error("Failed to remove product {} from cart: {}", item.getProductId(), e.getMessage());
+            }
+        }
 
         log.info("Successfully processed payment and generated assets for Order: {}", order.getId());
     }
