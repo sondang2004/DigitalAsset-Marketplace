@@ -59,41 +59,38 @@ public class MinioService {
     // =========================
     // PRESIGNED URL - FIXED ✅
     // =========================
-    public String getPresignedUrlFromBucket(String targetBucket, String objectName) {
+    public String getPresignedUrlFromBucket(String targetBucket, String objectName, long expiry, TimeUnit unit) {
         try {
+            log.info("Generating presigned URL - bucket: {}, object: {}, expiry: {} {}",
+                    targetBucket, objectName, expiry, unit);
+
+            String cleanObjectName = objectName.startsWith("/") ? objectName.substring(1) : objectName;
+
             String url = minioClient.getPresignedObjectUrl(
                     GetPresignedObjectUrlArgs.builder()
                             .method(Method.GET)
                             .bucket(targetBucket)
-                            .object(objectName)
-                            .expiry(7, TimeUnit.DAYS)
-                            .region(region)
+                            .object(cleanObjectName)
+                            .expiry((int) unit.toSeconds(expiry))
                             .build());
 
-            return replaceInternalUrlWithExternal(url);
+            log.info("Generated internal URL: {}", url);
+
+            // ⭐ THAY THẾ URL NỘI BỘ THÀNH EXTERNAL URL
+            String externalUrl = replaceInternalUrlWithExternal(url);
+            log.info("External URL: {}", externalUrl);
+
+            return externalUrl;
 
         } catch (Exception e) {
-            log.error("Failed to generate presigned URL for bucket: {}, object: {}", targetBucket, objectName, e);
+            log.error("Failed to generate presigned URL", e);
             throw new RuntimeException("Failed to generate presigned URL", e);
         }
     }
 
-    public String getPresignedUrlFromBucket(String targetBucket, String objectName, long expiry, TimeUnit unit) {
-        try {
-            String url = minioClient.getPresignedObjectUrl(
-                    GetPresignedObjectUrlArgs.builder()
-                            .method(Method.GET)
-                            .bucket(targetBucket)
-                            .object(objectName)
-                            .expiry((int) unit.toSeconds(expiry))
-                            .region(region)
-                            .build());
-
-            return replaceInternalUrlWithExternal(url);
-        } catch (Exception e) {
-            log.error("Failed to generate presigned URL for bucket: {}, object: {}", targetBucket, objectName, e);
-            throw new RuntimeException("Failed to generate presigned URL", e);
-        }
+    // ⭐ Method không có expiry
+    public String getPresignedUrlFromBucket(String targetBucket, String objectName) {
+        return getPresignedUrlFromBucket(targetBucket, objectName, 7, TimeUnit.DAYS);
     }
 
     public String getPublicUrlFromBucket(String targetBucket, String objectName) {
@@ -110,7 +107,7 @@ public class MinioService {
                             .build());
             log.debug("Deleted object: {} from bucket: {}", objectName, targetBucket);
         } catch (Exception e) {
-            log.error("Failed to delete object: {} from bucket: {}", objectName, targetBucket, e);
+            log.error("Failed to delete object: {} from bucket: {}, error: {}", objectName, targetBucket, e.getMessage(), e);
             throw new RuntimeException("Failed to delete object", e);
         }
     }

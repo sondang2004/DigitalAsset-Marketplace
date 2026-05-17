@@ -4,6 +4,7 @@ import com.digitalasset.product_service.dto.request.CreateProductRequest;
 import com.digitalasset.product_service.dto.request.ProductSearchRequest;
 import com.digitalasset.product_service.dto.request.UpdateProductRequest;
 import com.digitalasset.product_service.dto.response.AdminProductDetailResponse;
+import com.digitalasset.product_service.dto.response.AdminProductListResponse;
 import com.digitalasset.product_service.dto.response.OwnershipResponse;
 import com.digitalasset.product_service.entity.Product;
 import com.digitalasset.product_service.entity.ProductStatus;
@@ -36,4 +37,6 @@ public interface ProductService {
 
     Page<Product> getProductsByStatus(ProductStatus status, String search, UUID categoryId, Pageable pageable);
     void deleteProductByAdmin(UUID productId);
+
+    Page<AdminProductListResponse> getAdminProducts(ProductStatus status, String search, UUID categoryId, Pageable pageable);
 }

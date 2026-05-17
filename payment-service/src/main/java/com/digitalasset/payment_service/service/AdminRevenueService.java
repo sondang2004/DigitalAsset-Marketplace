@@ -26,7 +26,7 @@ public class AdminRevenueService {
     private final OrderItemRepository orderItemRepository;
 
     public RevenueStatsAdminResponse getRevenueStats() {
-        BigDecimal totalRevenue = orderRepository.getTotalRevenueByStatus(OrderStatus.PAID);
+        BigDecimal totalRevenue = orderRepository.getTotalPlatformFeeByStatus(OrderStatus.PAID);
         if (totalRevenue == null) totalRevenue = BigDecimal.ZERO;
 
         Long totalOrders = orderRepository.countByStatus(OrderStatus.PAID);
@@ -46,9 +46,8 @@ public class AdminRevenueService {
         LocalDateTime start = startDate.atStartOfDay();
         LocalDateTime end = endDate.atTime(LocalTime.MAX);
 
-        List<Object[]> results = orderRepository.getDailyRevenue(OrderStatus.PAID, start, end);
+        List<Object[]> results = orderRepository.getDailyPlatformFee(OrderStatus.PAID, start, end);
 
-        // Tạo map để fill các ngày không có đơn hàng (revenue = 0)
         Map<LocalDate, DailyRevenueResponse> revenueMap = new HashMap<>();
         for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
             revenueMap.put(date, DailyRevenueResponse.builder().date(date).revenue(BigDecimal.ZERO).orderCount(0L).build());

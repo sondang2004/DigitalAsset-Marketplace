@@ -113,7 +113,7 @@ cart-service:
   url: ${CART_SERVICE_URL:http://localhost:8084/cart}
 
 product-service:
-  url: ${PRODUCT_SERVICE_URL:http://localhost:8083/product/api/v1}
+  url: ${PRODUCT_SERVICE_URL:http://localhost:8083/product}
 
 user-service:
   url: ${USER_SERVICE_URL:http://localhost:8082/user}

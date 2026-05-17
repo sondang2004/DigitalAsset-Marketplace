@@ -91,4 +91,18 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
 
     @Query("SELECT DISTINCT o FROM Order o LEFT JOIN FETCH o.items WHERE o.id IN :ids")
     List<Order> findAllWithItemsByIds(@Param("ids") List<UUID> ids);
+
+    @Query("SELECT COALESCE(SUM(o.platformFee), 0) FROM Order o WHERE o.status = :status")
+    BigDecimal getTotalPlatformFeeByStatus(@Param("status") OrderStatus status);
+
+    @Query("SELECT CAST(o.createdAt AS date) as date, " +
+            "COALESCE(SUM(o.platformFee), 0) as revenue, " +
+            "COUNT(o) as orderCount " +
+            "FROM Order o " +
+            "WHERE o.status = :status AND o.createdAt BETWEEN :startDate AND :endDate " +
+            "GROUP BY CAST(o.createdAt AS date) " +
+            "ORDER BY CAST(o.createdAt AS date) ASC")
+    List<Object[]> getDailyPlatformFee(@Param("status") OrderStatus status,
+                                       @Param("startDate") LocalDateTime startDate,
+                                       @Param("endDate") LocalDateTime endDate);
 }

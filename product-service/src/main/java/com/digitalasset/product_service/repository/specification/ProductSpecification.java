@@ -54,6 +54,10 @@ public class ProductSpecification {
                 predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("createdAt"), fromDate));
             }
 
+            if (request.getSellerId() != null) {
+                predicates.add(criteriaBuilder.equal(root.get("sellerId"), request.getSellerId()));
+            }
+
             return criteriaBuilder.and(predicates.toArray(new Predicate[0]));
         };
     }

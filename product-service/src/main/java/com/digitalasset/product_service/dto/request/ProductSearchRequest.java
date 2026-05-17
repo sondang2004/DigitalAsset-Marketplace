@@ -21,6 +21,7 @@ public class ProductSearchRequest {
     private BigDecimal minPrice;
     private BigDecimal maxPrice;
     private List<String> tags;
+    private UUID sellerId;
     private ProductStatus status;
     private Integer withinDays;
 }

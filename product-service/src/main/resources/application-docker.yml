@@ -64,6 +64,12 @@ user-service:
 download-service:
   url: http://download-service:8085/download
 
+minio:
+  url: http://minio:9000
+  external-url: http://localhost:9000
+  access-key: minioadmin
+  secret-key: minioadmin123
+
 # ⭐ THÊM APP CONFIG
 app:
   frontend-url: ${FRONTEND_URL:http://localhost:5173}

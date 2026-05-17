@@ -1,6 +1,8 @@
 package com.digitalasset.download_service.service;
 
+import com.digitalasset.download_service.client.PaymentServiceClient;
 import com.digitalasset.download_service.client.UserServiceClient;
+import com.digitalasset.download_service.dto.request.SecurityLogRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -16,18 +18,21 @@ public class FraudDetectionService {
 
     private final ReactiveRedisTemplate<String, String> redisTemplate;
     private final UserServiceClient userServiceClient;
+    private final PaymentServiceClient paymentServiceClient;
 
     // Risk thresholds
     private static final double SUSPEND_THRESHOLD = 0.9;
     private static final double BLOCK_THRESHOLD = 0.7;
 
     public FraudDetectionService(ReactiveRedisTemplate<String, String> redisTemplate,
-                                 UserServiceClient userServiceClient) {
+                                 UserServiceClient userServiceClient,
+                                 PaymentServiceClient paymentServiceClient) {
         this.redisTemplate = redisTemplate;
         this.userServiceClient = userServiceClient;
+        this.paymentServiceClient = paymentServiceClient;
     }
 
-    public Mono<Double> evaluateRisk(UUID userId, String ipAddress, String deviceFingerprint) {
+    public Mono<Double> evaluateRisk(UUID userId, String ipAddress, String deviceFingerprint, String token) {
         String ipVelocityKey = "fraud:ip_velocity:" + userId.toString();
         String deviceVelocityKey = "fraud:device_velocity:" + userId.toString();
         String freqKey = "fraud:download_freq:" + userId.toString();
@@ -43,6 +48,18 @@ public class FraudDetectionService {
 
             double riskScore = calculateRiskScore(uniqueIps, uniqueDevices, frequency);
 
+            if(riskScore > BLOCK_THRESHOLD) {
+                SecurityLogRequest logRequest = SecurityLogRequest.builder()
+                        .userId(userId.toString())
+                        .action("SUSPICIOUS")
+                        .ipAddress(ipAddress)
+                        .deviceFingerprint(deviceFingerprint)
+                        .riskScore(riskScore)
+                        .status(riskScore > SUSPEND_THRESHOLD ? "BLOCKED" : "ALLOWED")
+                        .reason(String.format("Risk score %.2f (IPs=%d, devices=%d, freq=%d)", riskScore, uniqueIps, uniqueDevices, frequency))
+                        .build();
+                paymentServiceClient.createLog(logRequest, "Bearer " + token);
+            }
             if (riskScore > SUSPEND_THRESHOLD) {
                 log.warn("Auto-suspending user {} due to high risk score: {}", userId, riskScore);
                 return suspendUser(userId).thenReturn(riskScore);

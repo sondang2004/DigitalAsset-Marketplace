@@ -43,6 +43,7 @@ public class PublicProductController {
                         @RequestParam(required = false) BigDecimal minPrice,
                         @RequestParam(required = false) BigDecimal maxPrice,
                         @RequestParam(required = false) List<String> tags,
+                        @RequestParam(required = false) UUID sellerId,
                         @RequestParam(required = false) Integer withinDays,
                         @RequestParam(defaultValue = "0") int page,
                         @RequestParam(defaultValue = "20") int size,
@@ -55,6 +56,7 @@ public class PublicProductController {
                                 .minPrice(minPrice)
                                 .maxPrice(maxPrice)
                                 .tags(tags)
+                                .sellerId(sellerId)
                                 .status(ProductStatus.APPROVED) // Force public search to only see APPROVED products
                                 .withinDays(withinDays)
                                 .build();

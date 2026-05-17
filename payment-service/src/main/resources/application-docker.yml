@@ -53,6 +53,14 @@ spring:
     init:
       platform: postgresql
 
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connectTimeout: 5000
+            readTimeout: 5000
+
 # Keycloak config for Docker
 keycloak:
   server-url: ${KEYCLOAK_SERVER_URL:http://keycloak:8080}

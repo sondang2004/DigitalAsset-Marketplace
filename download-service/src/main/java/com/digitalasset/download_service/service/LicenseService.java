@@ -1,6 +1,7 @@
 package com.digitalasset.download_service.service;
 
 import com.digitalasset.download_service.client.PaymentServiceClient;
+import com.digitalasset.download_service.dto.request.SecurityLogRequest;
 import com.digitalasset.download_service.dto.response.ApiResponse;
 import com.digitalasset.download_service.entity.DownloadLimit;
 import com.digitalasset.download_service.entity.LicenseDevice;
@@ -24,11 +25,10 @@ public class LicenseService {
     private final PaymentServiceClient paymentServiceClient;
     private final DownloadLimitRepository downloadLimitRepository;
     private final RevokedLicenseRepository revokedLicenseRepository;
+    private final LicenseDeviceRepository licenseDeviceRepository;
 
     private static final int MAX_DOWNLOADS_PER_LICENSE = 20;
-
     private static final int MAX_DEVICES_PER_LICENSE = 2;
-    private final LicenseDeviceRepository licenseDeviceRepository;
 
     /**
      * Kiểm tra ownership và download limits
@@ -36,8 +36,8 @@ public class LicenseService {
      */
     public Mono<Boolean> validateLicense(UUID userId, UUID productId, String token, String deviceFingerprint) {
         return checkOwnership(userId, productId, token)
-                .flatMap(owned -> owned ? isLicenseRevoked(userId, productId) : Mono.just(false))
-                .flatMap(revoked -> revoked ? Mono.just(false) : checkDeviceLimit(userId, productId, deviceFingerprint))
+                .flatMap(owned -> owned ? isLicenseRevoked(userId, productId, token) : Mono.just(false))
+                .flatMap(revoked -> revoked ? Mono.just(false) : checkDeviceLimit(userId, productId, deviceFingerprint, token))
                 .flatMap(deviceOk -> deviceOk ? checkDownloadLimit(userId, productId) : Mono.just(false));
     }
 
@@ -80,19 +80,30 @@ public class LicenseService {
                 });
     }
 
-    private Mono<Boolean> isLicenseRevoked(UUID userId, UUID productId) {
+    private Mono<Boolean> isLicenseRevoked(UUID userId, UUID productId, String token) {
         // Tạo licenseId deterministic (dùng SHA-1 thay vì nameUUIDFromBytes để an toàn hơn)
         String input = userId.toString() + ":" + productId.toString();
         UUID licenseId = UUID.nameUUIDFromBytes(input.getBytes(StandardCharsets.UTF_8));
-        return revokedLicenseRepository.findById(licenseId).hasElement();
+        return revokedLicenseRepository.findById(licenseId)
+                .doOnNext(revoked -> {
+                    SecurityLogRequest logRequest = SecurityLogRequest.builder()
+                            .userId(userId.toString())
+                            .action("DEVICE_MISMATCH")
+                            .riskScore(0.0)
+                            .status("BLOCKED")
+                            .reason("License " + licenseId + " has been revoked: " + revoked.getReason())
+                            .build();
+                    paymentServiceClient.createLog(logRequest, "Bearer " + token);
+                })
+                .hasElement();
     }
 
-    private Mono<Boolean> checkDeviceLimit(UUID userId, UUID productId, String deviceFingerprint) {
+    private Mono<Boolean> checkDeviceLimit(UUID userId, UUID productId, String deviceFingerprint, String token) {
         String input = userId.toString() + ":" + productId.toString();
         UUID licenseId = UUID.nameUUIDFromBytes(input.getBytes(StandardCharsets.UTF_8));
         return licenseDeviceRepository.existsByLicenseIdAndDeviceFingerprint(licenseId, deviceFingerprint)
                 .flatMap(exists -> {
-                    if (exists) return Mono.just(true); // device đã được cấp phép
+                    if (exists) return Mono.just(true);
                     return licenseDeviceRepository.countByLicenseId(licenseId)
                             .flatMap(count -> {
                                 if (count < MAX_DEVICES_PER_LICENSE) {
@@ -107,6 +118,15 @@ public class LicenseService {
                                     return licenseDeviceRepository.save(newDevice).thenReturn(true);
                                 } else {
                                     log.warn("Device limit reached for license {}, userId: {}", licenseId, userId);
+                                    SecurityLogRequest logRequest = SecurityLogRequest.builder()
+                                            .userId(userId.toString())
+                                            .action("DEVICE_MISMATCH")
+                                            .deviceFingerprint(deviceFingerprint)
+                                            .riskScore(0.0)
+                                            .status("BLOCKED")
+                                            .reason("Device limit exceeded for license " + licenseId)
+                                            .build();
+                                    paymentServiceClient.createLog(logRequest, "Bearer " + token);
                                     return Mono.just(false);
                                 }
                             });

@@ -1,5 +1,6 @@
 package com.digitalasset.payment_service.controller;
 
+import com.digitalasset.payment_service.client.ProductServiceClient;
 import com.digitalasset.payment_service.domain.entity.Report;
 import com.digitalasset.payment_service.domain.enums.ReportStatus;
 import com.digitalasset.payment_service.dto.request.CreateReportRequest;
@@ -34,6 +35,7 @@ public class ReportController {
     private final ReportService reportService;
     private final ReportRepository reportRepository;
     private final FileStorageService fileStorageService;
+    private final ProductServiceClient productServiceClient;
 
     @PostMapping
     public ApiResponse<Void> createReport(@AuthenticationPrincipal Jwt jwt,
@@ -55,7 +57,20 @@ public class ReportController {
         try {
             String userId = jwt.getSubject();
             String userEmail = jwt.getClaim("email");
-            String productName = "Product " + productId.toString().substring(0, 8);
+            String productName = null;
+
+            try {
+                var productResp = productServiceClient.getProduct(productId);
+                if (productResp != null && productResp.getCode() == 200 && productResp.getResult() != null) {
+                    productName = productResp.getResult().getTitle();
+                }
+            } catch (Exception e) {
+                log.warn("Cannot fetch product name for productId: {}", productId, e);
+            }
+            if (productName == null) {
+                productName = "Unknown Product";
+            }
+
             UUID tempId = UUID.randomUUID();
             String fileUrl = fileStorageService.storeEvidenceFile(file, tempId); // dùng bean đã inject
 

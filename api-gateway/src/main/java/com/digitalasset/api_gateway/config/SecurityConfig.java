@@ -1,6 +1,7 @@
 package com.digitalasset.api_gateway.config;
 
 import com.digitalasset.api_gateway.configuration.JwtServerAuthenticationEntryPoint;
+import org.springframework.cloud.gateway.filter.headers.ForwardedHeadersFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
@@ -87,5 +88,10 @@ public class SecurityConfig {
                 new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;
+    }
+
+    @Bean
+    public ForwardedHeadersFilter forwardedHeadersFilter() {
+        return new ForwardedHeadersFilter();
     }
 }

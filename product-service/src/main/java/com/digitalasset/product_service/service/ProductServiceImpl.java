@@ -20,10 +20,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.UUID;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 @Service
@@ -123,7 +121,7 @@ public class ProductServiceImpl implements ProductService {
         if (existingProduct.getFiles() != null) {
             for (com.digitalasset.product_service.entity.FileEntity file : existingProduct.getFiles()) {
 
-                // ⭐ Xóa file mới (có storageBucket và objectKey)
+                // Xóa file mới (có storageBucket và objectKey)
                 if (file.getStorageBucket() != null && file.getObjectKey() != null) {
                     try {
                         minioService.deleteObjectFromBucket(file.getStorageBucket(), file.getObjectKey());
@@ -134,7 +132,7 @@ public class ProductServiceImpl implements ProductService {
                     }
                 }
 
-                // ⭐ Xóa file cũ (legacy - không có storageBucket)
+                // Xóa file cũ (legacy - không có storageBucket)
                 // Cần xác định bucket mặc định cho file cũ
                 if (file.getStoredFilename() != null && file.getStorageBucket() == null) {
                     try {
@@ -257,7 +255,9 @@ public class ProductServiceImpl implements ProductService {
                     .map(TopProductResponse::getProductId)
                     .collect(Collectors.toList());
 
-            List<Product> products = productRepository.findAllById(productIds);
+            List<Product> products = productRepository.findAllById(productIds).stream()
+                    .filter(p -> p.getStatus() == ProductStatus.APPROVED)   
+                    .collect(Collectors.toList());
 
             // 3. Sắp xếp theo thứ tự của topProducts
             Map<UUID, Product> productMap = products.stream()
@@ -346,5 +346,58 @@ public class ProductServiceImpl implements ProductService {
         Product product = getProductById(productId);
         product.setStatus(ProductStatus.DELETED);
         productRepository.save(product);
+    }
+
+    @Override
+    public Page<AdminProductListResponse> getAdminProducts(ProductStatus status, String search, UUID categoryId, Pageable pageable) {
+        // 1. Lấy page sản phẩm (entity)
+        Page<Product> productPage = getProductsByStatus(status, search, categoryId, pageable);
+
+        // 2. Thu thập tất cả sellerId duy nhất trong page hiện tại
+        Set<UUID> sellerIds = productPage.getContent().stream()
+                .map(Product::getSellerId)
+                .collect(Collectors.toSet());
+
+        // 3. Gọi user-service để lấy thông tin user (dùng cache)
+        Map<UUID, UserInfoResponse> userInfoMap = new ConcurrentHashMap<>();
+        for (UUID sellerId : sellerIds) {
+            try {
+                ApiResponse<UserInfoResponse> response = userServiceClient.getUserInfo(sellerId);
+                if (response != null && response.getCode() == 200 && response.getResult() != null) {
+                    userInfoMap.put(sellerId, response.getResult());
+                }
+            } catch (Exception e) {
+                log.warn("Cannot fetch user info for sellerId: {}", sellerId, e);
+            }
+        }
+
+        // 4. Map sang AdminProductListResponse
+        List<AdminProductListResponse> responseList = productPage.getContent().stream()
+                .map(product -> {
+                    UserInfoResponse user = userInfoMap.get(product.getSellerId());
+                    String sellerName = (user != null)
+                            ? (user.getFirstName() + " " + user.getLastName()).trim()
+                            : "Unknown Seller";
+                    String sellerEmail = (user != null) ? user.getEmail() : "";
+
+                    return AdminProductListResponse.builder()
+                            .id(product.getId())
+                            .sellerId(product.getSellerId())
+                            .sellerName(sellerName)
+                            .sellerEmail(sellerEmail)
+                            .title(product.getTitle())
+                            .description(product.getDescription())
+                            .price(product.getPrice())
+                            .demoUrl(product.getDemoUrl())
+                            .status(product.getStatus().name())
+                            .tags(product.getTags())
+                            .createdAt(product.getCreatedAt())
+                            .updatedAt(product.getUpdatedAt())
+                            .approvedAt(product.getApprovedAt())
+                            .build();
+                })
+                .collect(Collectors.toList());
+
+        return new PageImpl<>(responseList, pageable, productPage.getTotalElements());
     }
 }

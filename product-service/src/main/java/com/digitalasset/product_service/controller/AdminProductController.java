@@ -2,6 +2,7 @@ package com.digitalasset.product_service.controller;
 
 import com.digitalasset.product_service.dto.request.RejectProductRequest;
 import com.digitalasset.product_service.dto.response.AdminProductDetailResponse;
+import com.digitalasset.product_service.dto.response.AdminProductListResponse;
 import com.digitalasset.product_service.dto.response.ApiResponse;
 import com.digitalasset.product_service.dto.response.ProductResponse;
 import com.digitalasset.product_service.entity.Product;
@@ -87,7 +88,7 @@ public class AdminProductController {
     }
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<Page<ProductResponse>>> getAllProducts(
+    public ResponseEntity<ApiResponse<Page<AdminProductListResponse>>> getAllProducts(
             @RequestParam(required = false) ProductStatus status,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) UUID categoryId,
@@ -100,7 +101,7 @@ public class AdminProductController {
         Sort sort = Sort.by(Sort.Direction.fromString(sortDir), sortBy);
         Pageable pageable = PageRequest.of(page, size, sort);
         Page<Product> productPage = productService.getProductsByStatus(filterStatus, search, categoryId, pageable);
-        Page<ProductResponse> responsePage = productPage.map(ProductResponse::fromEntity);
+        Page<AdminProductListResponse> responsePage = productService.getAdminProducts(filterStatus, search, categoryId, pageable);
         return ResponseEntity.ok(ApiResponse.success(responsePage));
     }
 

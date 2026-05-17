@@ -18,8 +18,11 @@ public class AdminProductListResponse {
     private String title;
     private String description;
     private BigDecimal price;
+    private String demoUrl;
     private String status;
     private Set<String> tags;
     private LocalDateTime createdAt;
-    private String previewImageUrl;
+    private LocalDateTime updatedAt;
+    private LocalDateTime approvedAt;
+//    private String previewImageUrl;
 }

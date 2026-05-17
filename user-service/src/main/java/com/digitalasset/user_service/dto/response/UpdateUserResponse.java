@@ -1,6 +1,7 @@
 package com.digitalasset.user_service.dto.response;
 
 import lombok.Builder;
+import lombok.Data;
 import lombok.Getter;
 import lombok.Setter;
 

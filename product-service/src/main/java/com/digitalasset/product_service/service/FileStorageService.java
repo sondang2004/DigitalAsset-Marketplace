@@ -1,6 +1,7 @@
 package com.digitalasset.product_service.service;
 
 import com.digitalasset.product_service.client.DownloadServiceClient;
+import com.digitalasset.product_service.client.PaymentServiceClient;
 import com.digitalasset.product_service.dto.response.ApiResponse;
 import com.digitalasset.product_service.entity.FileEntity;
 import com.digitalasset.product_service.entity.FileSecurityStatus;
@@ -37,6 +38,7 @@ public class FileStorageService {
     private final FileValidationService fileValidationService;
     private final ScanMessagePublisher scanMessagePublisher;
     private final DownloadServiceClient downloadServiceClient;
+    private final PaymentServiceClient paymentServiceClient;
 
     @Value("${minio.quarantine-bucket}")
     private String quarantineBucket;
@@ -199,19 +201,43 @@ public class FileStorageService {
     public void deleteFile(UUID uuid) {
         FileEntity fileEntity = getFile(uuid);
 
+        log.info("Deleting file: uuid={}, storageBucket={}, objectKey={}, fileType={}",
+                uuid, fileEntity.getStorageBucket(), fileEntity.getObjectKey(), fileEntity.getFileType());
+
         // Xóa file mới (có storageBucket)
         if (fileEntity.getStorageBucket() != null && fileEntity.getObjectKey() != null) {
-            minioService.deleteObjectFromBucket(fileEntity.getStorageBucket(), fileEntity.getObjectKey());
-            log.info("Deleted file from bucket: {}, key: {}", fileEntity.getStorageBucket(), fileEntity.getObjectKey());
+            try {
+                minioService.deleteObjectFromBucket(fileEntity.getStorageBucket(), fileEntity.getObjectKey());
+                log.info("Deleted from bucket: {}", fileEntity.getStorageBucket());
+            } catch (Exception e) {
+                log.error("Failed to delete from bucket {}: {}", fileEntity.getStorageBucket(), e.getMessage());
+                // Không throw exception để vẫn có thể xóa record trong DB
+            }
         }
 
-        // Xóa legacy files (cũ) - chỉ log warning và bỏ qua
-        if (fileEntity.getStoredFilename() != null && fileEntity.getStorageBucket() == null) {
-            log.warn("Legacy file without bucket info, skipping deletion: {}", fileEntity.getStoredFilename());
+        if ("PREVIEW".equals(fileEntity.getFileType()) && "digital-assets-preview".equals(fileEntity.getStorageBucket())) {
+            String baseKey = fileEntity.getObjectKey();
+            String watermarkKey = baseKey.replace("original_", "watermark_");
+            String resizedKey = baseKey.replace("original_", "resized_");
+
+            try {
+                minioService.deleteObjectFromBucket("digital-assets-preview", watermarkKey);
+                log.info("Deleted watermark: {}", watermarkKey);
+            } catch (Exception e) {
+                log.warn("Failed to delete watermark: {}", e.getMessage());
+            }
+
+            try {
+                minioService.deleteObjectFromBucket("digital-assets-preview", resizedKey);
+                log.info("Deleted resized: {}", resizedKey);
+            } catch (Exception e) {
+                log.warn("Failed to delete resized: {}", e.getMessage());
+            }
         }
 
         fileEntity.setStatus(FileStatus.DELETED);
         fileRepository.save(fileEntity);
+        log.info("File marked as DELETED in database: {}", uuid);
     }
 
     // =========================================================
@@ -219,32 +245,39 @@ public class FileStorageService {
     // =========================================================
 
     @Transactional(readOnly = true)
-    public String getSecureDownloadUrl(UUID uuid) {
+    public String getSecureDownloadUrl(UUID uuid, String userId) {
         FileEntity fileEntity = getFile(uuid);
+        Product product = fileEntity.getProduct();
 
-        // Kiểm tra product đã APPROVED chưa
-        if (fileEntity.getProduct().getStatus() != ProductStatus.APPROVED) {
-            throw new RuntimeException("Product is not approved yet");
+        boolean isOwned = paymentServiceClient.checkOwnership(product.getId(), userId);
+        if (!isOwned) {
+            if (product.getStatus() != ProductStatus.APPROVED) {
+                throw new RuntimeException("Product is not approved yet");
+            }
+            if (!"PREVIEW".equals(fileEntity.getFileType())) {
+                throw new RuntimeException("You don't have permission to download this file");
+            }
         }
 
-        // Kiểm tra security status
-        if (!FileSecurityStatus.CLEAN.name().equals(fileEntity.getSecurityStatus())) {
-            throw new RuntimeException("Cannot download file: Security status is " + fileEntity.getSecurityStatus());
+        // Lấy bucket thực tế từ file (có thể là quarantine, source, preview)
+        String targetBucket = fileEntity.getStorageBucket();
+        if (targetBucket == null || targetBucket.isEmpty()) {
+            // Fallback nếu chưa có (cho các file cũ)
+            if ("PREVIEW".equals(fileEntity.getFileType())) {
+                targetBucket = previewBucket;
+            } else {
+                targetBucket = sourceBucket;
+            }
         }
 
-        // Xác định bucket đích
-        String targetBucket;
-        if ("PREVIEW".equals(fileEntity.getFileType())) {
-            targetBucket = previewBucket;
-        } else {
-            targetBucket = sourceBucket;
+        String objectKey = fileEntity.getObjectKey();
+        if (objectKey == null || objectKey.isEmpty()) {
+            throw new RuntimeException("Object key is null or empty for file: " + uuid);
+        }
+        if (objectKey.startsWith("/")) {
+            objectKey = objectKey.substring(1);
         }
 
-        // Tạo presigned URL với expiry 24h
-        return minioService.getPresignedUrlFromBucket(
-                targetBucket,
-                fileEntity.getObjectKey(),
-                24, TimeUnit.HOURS
-        );
+        return minioService.getPresignedUrlFromBucket(targetBucket, objectKey, 24, TimeUnit.HOURS);
     }
 }

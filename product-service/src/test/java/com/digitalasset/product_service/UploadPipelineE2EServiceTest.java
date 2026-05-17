@@ -28,171 +28,237 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @SpringBootTest
 @TestPropertySource(properties = {
-                "spring.datasource.url=jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1",
-                "spring.datasource.driver-class-name=org.h2.Driver",
-                "spring.datasource.username=sa",
-                "spring.datasource.password=",
-                "spring.jpa.hibernate.ddl-auto=create-drop",
-                "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
-                "spring.rabbitmq.host=localhost"
+        "spring.datasource.url=jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1",
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
+        "spring.rabbitmq.host=localhost",
+        "minio.preview-bucket=digital-assets-preview",
+        "minio.source-bucket=digital-assets-source",
+        "minio.quarantine-bucket=digital-assets-quarantine"
 })
 public class UploadPipelineE2EServiceTest {
 
-        @Autowired
-        private ProductService productService;
+    @Autowired
+    private ProductService productService;
 
-        @Autowired
-        private FileStorageService fileStorageService;
+    @Autowired
+    private FileStorageService fileStorageService;
 
-        @Autowired
-        private ScanWorker scanWorker;
+    @Autowired
+    private ScanWorker scanWorker;
 
-        @Autowired
-        private FileRepository fileRepository;
+    @Autowired
+    private FileRepository fileRepository;
 
-        @Autowired
-        private ProductRepository productRepository;
+    @Autowired
+    private ProductRepository productRepository;
 
-        @Autowired
-        private CategoryRepository categoryRepository;
+    @Autowired
+    private CategoryRepository categoryRepository;
 
-        @MockitoBean
-        private MinioService minioService;
+    @MockitoBean
+    private MinioService minioService;
 
-        @MockitoBean
-        private RabbitTemplate rabbitTemplate;
+    @MockitoBean
+    private RabbitTemplate rabbitTemplate;
 
-        @MockitoBean
-        private FileScanService fileScanService;
+    @MockitoBean
+    private FileScanService fileScanService;
 
-        @MockitoBean
-        private PaymentServiceClient paymentServiceClient;
+    @MockitoBean
+    private PaymentServiceClient paymentServiceClient;
 
-        @MockitoBean
-        private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
+    private UUID sellerId = UUID.randomUUID();
+    private UUID adminId = UUID.randomUUID();
+    private UUID buyerId = UUID.randomUUID();
 
-        private UUID sellerId = UUID.randomUUID();
-        private UUID adminId = UUID.randomUUID();
+    @BeforeEach
+    void setUp() {
+        // Mock payment service ownership check - trả về false cho người chưa mua
+        when(paymentServiceClient.checkOwnership(any(UUID.class), anyString()))
+                .thenReturn(false);
+    }
 
-        @Test
-        public void simulateEndToEndUploadPipeline() throws Exception {
-                // 0. Setup Category
-                Category category = new Category();
-                category.setName("Test Category");
-                category = categoryRepository.save(category);
+    @Test
+    public void simulateEndToEndUploadPipeline() throws Exception {
+        // 0. Setup Category
+        Category category = new Category();
+        category.setName("Test Category");
+        category = categoryRepository.save(category);
 
-                // 1. Seller creates product
-                CreateProductRequest createReq = new CreateProductRequest();
-                createReq.setTitle("Test Digital Asset");
-                createReq.setDescription("A high quality test image");
-                createReq.setPrice(BigDecimal.valueOf(10.99));
-                createReq.setCategoryId(category.getId());
+        // 1. Seller creates product
+        CreateProductRequest createReq = new CreateProductRequest();
+        createReq.setTitle("Test Digital Asset");
+        createReq.setDescription("A high quality test image");
+        createReq.setPrice(BigDecimal.valueOf(10.99));
+        createReq.setCategoryId(category.getId());
 
-                Product product = productService.createProduct(createReq, sellerId);
-                assertNotNull(product.getId());
-                assertEquals(ProductStatus.PENDING, product.getStatus());
+        Product product = productService.createProduct(createReq, sellerId);
+        assertNotNull(product.getId());
+        assertEquals(ProductStatus.PENDING, product.getStatus());
 
-                // 2. Seller uploads valid image
-                byte[] imageBytes = java.util.Base64.getDecoder()
-                                .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=");
-                MockMultipartFile mockFile = new MockMultipartFile(
-                                "file", "test.png", "image/png", imageBytes);
+        // 2. Seller uploads valid PREVIEW image
+        byte[] imageBytes = java.util.Base64.getDecoder()
+                .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=");
+        MockMultipartFile mockFile = new MockMultipartFile(
+                "file", "test.png", "image/png", imageBytes);
 
-                // Mock Minio presigned URL for the test verification
-                when(minioService.getPresignedUrlFromBucket(anyString(), anyString()))
-                                .thenReturn("http://localhost:9000/presigned-url");
+        // Mock Minio presigned URL for the test verification
+        when(minioService.getPresignedUrlFromBucket(anyString(), anyString()))
+                .thenReturn("http://localhost:9000/presigned-url");
 
-                FileEntity uploadedFile = fileStorageService.uploadAndProcessFile(product.getId(), mockFile, "image");
+        // Mock download stream
+        when(minioService.downloadStreamFromBucket(eq("digital-assets-quarantine"), anyString()))
+                .thenAnswer(invocation -> new ByteArrayInputStream(imageBytes));
 
-                // 3. File enters quarantine bucket
-                assertNotNull(uploadedFile.getUuid());
-                assertEquals(FileStatus.ACTIVE, uploadedFile.getStatus());
-                assertEquals(FileSecurityStatus.SCANNING.name(), uploadedFile.getSecurityStatus());
-                assertEquals("digital-assets-quarantine", uploadedFile.getStorageBucket());
-                assertTrue(uploadedFile.getObjectKey().contains("test.png"));
+        // ✅ Upload file PREVIEW (thay vì "image")
+        FileEntity uploadedFile = fileStorageService.uploadAndProcessFile(
+                product.getId(), mockFile, "PREVIEW");
 
-                // Verify MinIO object placement in quarantine
-                verify(minioService).uploadStreamToBucket(
-                                eq("digital-assets-quarantine"),
-                                any(InputStream.class),
-                                anyLong(),
-                                eq("image/png"),
-                                eq(uploadedFile.getObjectKey()));
+        // 3. File enters quarantine bucket
+        assertNotNull(uploadedFile.getUuid());
+        assertEquals(FileStatus.ACTIVE, uploadedFile.getStatus());
+        assertEquals(FileSecurityStatus.SCANNING.name(), uploadedFile.getSecurityStatus());
+        assertEquals("digital-assets-quarantine", uploadedFile.getStorageBucket());
+        assertTrue(uploadedFile.getObjectKey().contains("test.png"));
 
-                // Verify scan job execution published to RabbitMQ
-                verify(rabbitTemplate).convertAndSend(
-                                eq("digital-assets-exchange"),
-                                eq("file.scan"),
-                                any(FileScanJobMessage.class));
+        // Verify MinIO object placement in quarantine
+        verify(minioService).uploadStreamToBucket(
+                eq("digital-assets-quarantine"),
+                any(InputStream.class),
+                anyLong(),
+                eq("image/png"),
+                eq(uploadedFile.getObjectKey()));
 
-                // 4. Scan worker scans file
-                // We simulate the worker picking it up by calling it synchronously
-                // Mock ClamAV scan as passing by using doAnswer to mutate the entity
-                doAnswer(invocation -> {
-                        FileEntity entity = invocation.getArgument(1, FileEntity.class);
-                        entity.setSecurityStatus(FileSecurityStatus.CLEAN.name());
-                        return null;
-                }).when(fileScanService).scanFile(any(File.class), any(FileEntity.class));
+        // Verify scan job execution published to RabbitMQ
+        verify(rabbitTemplate).convertAndSend(
+                eq("digital-assets-exchange"),
+                eq("file.scan"),
+                any(FileScanJobMessage.class));
 
-                // Mock minio stream for download
-                when(minioService.downloadStreamFromBucket(eq("digital-assets-quarantine"), anyString()))
-                                .thenAnswer(invocation -> new ByteArrayInputStream(imageBytes));
+        // 4. Scan worker scans file
+        // Mock ClamAV scan as passing
+        doAnswer(invocation -> {
+            FileEntity entity = invocation.getArgument(1, FileEntity.class);
+            entity.setSecurityStatus(FileSecurityStatus.CLEAN.name());
+            return null;
+        }).when(fileScanService).scanFile(any(File.class), any(FileEntity.class));
 
-                FileScanJobMessage message = FileScanJobMessage.builder().fileUuid(uploadedFile.getUuid()).build();
-                scanWorker.processScanJob(message);
+        FileScanJobMessage message = FileScanJobMessage.builder().fileUuid(uploadedFile.getUuid()).build();
+        scanWorker.processScanJob(message);
 
-                // 5. File moves to clean bucket
-                FileEntity scannedFile = fileRepository.findByUuidAndStatus(uploadedFile.getUuid(), FileStatus.ACTIVE)
-                                .orElseThrow();
-                assertEquals(FileStatus.ACTIVE, scannedFile.getStatus());
-                assertEquals(FileSecurityStatus.CLEAN.name(), scannedFile.getSecurityStatus());
-                assertEquals("digital-assets-clean", scannedFile.getStorageBucket());
+        // 5. ✅ File moves to PREVIEW bucket (không phải clean bucket)
+        FileEntity scannedFile = fileRepository.findByUuidAndStatus(uploadedFile.getUuid(), FileStatus.ACTIVE)
+                .orElseThrow();
+        assertEquals(FileStatus.ACTIVE, scannedFile.getStatus());
+        assertEquals(FileSecurityStatus.CLEAN.name(), scannedFile.getSecurityStatus());
+        assertEquals("digital-assets-preview", scannedFile.getStorageBucket()); // ✅ SỬA
 
-                // Verify MinIO placement moved to clean bucket
-                verify(minioService).uploadStreamToBucket(
-                                eq("digital-assets-clean"),
-                                any(InputStream.class),
-                                anyLong(),
-                                eq("image/png"),
-                                eq(scannedFile.getObjectKey()));
-                verify(minioService).deleteObjectFromBucket("digital-assets-quarantine", uploadedFile.getObjectKey());
+        // Verify MinIO placement moved to preview bucket
+        verify(minioService).uploadStreamToBucket(
+                eq("digital-assets-preview"), // ✅ SỬA
+                any(InputStream.class),
+                anyLong(),
+                eq("image/png"),
+                eq(scannedFile.getObjectKey()));
+        verify(minioService).deleteObjectFromBucket("digital-assets-quarantine", uploadedFile.getObjectKey());
 
-                // 6. Thumbnail is generated (via FileProcessingService in ScanWorker)
-                // Verify thumbnail & watermark placement in MinIO
-                // Because "test.png" is used and content type starts with "image/", it
-                // generates thumbnails
-                verify(minioService, atLeastOnce()).uploadStreamToBucket(
-                                eq("digital-assets-preview"),
-                                any(InputStream.class),
-                                anyLong(),
-                                eq("image/png"),
-                                org.mockito.ArgumentMatchers.contains("resized_"));
+        // 6. Thumbnail and watermark generated
+        verify(minioService, atLeastOnce()).uploadStreamToBucket(
+                eq("digital-assets-preview"),
+                any(InputStream.class),
+                anyLong(),
+                eq("image/png"),
+                argThat(key -> key != null && key.contains("resized_")));
 
-                verify(minioService, atLeastOnce()).uploadStreamToBucket(
-                                eq("digital-assets-preview"),
-                                any(InputStream.class),
-                                anyLong(),
-                                eq("image/png"),
-                                org.mockito.ArgumentMatchers.contains("watermark_"));
+        verify(minioService, atLeastOnce()).uploadStreamToBucket(
+                eq("digital-assets-preview"),
+                any(InputStream.class),
+                anyLong(),
+                eq("image/png"),
+                argThat(key -> key != null && key.contains("watermark_")));
 
-                // 7. Admin approves product
-                Product approvedProduct = productService.approveProduct(product.getId(), adminId);
-                assertEquals(ProductStatus.APPROVED, approvedProduct.getStatus());
+        // 7. Admin approves product
+        Product approvedProduct = productService.approveProduct(product.getId(), adminId);
+        assertEquals(ProductStatus.APPROVED, approvedProduct.getStatus());
 
-                // 8. Presigned download URL works
-                String downloadUrl = fileStorageService.getSecureDownloadUrl(scannedFile.getUuid());
+        // 8. ✅ Presigned download URL (cần userId cho buyer)
+        // Mock ownership check trả về true (buyer đã mua)
+        when(paymentServiceClient.checkOwnership(product.getId(), buyerId.toString()))
+                .thenReturn(true);
 
-                // Verify we got a URL from MinIO clean-bucket
-                verify(minioService, atLeastOnce()).getPresignedUrlFromBucket("digital-assets-clean", scannedFile.getObjectKey());
-                assertNotNull(downloadUrl);
-                assertEquals("http://localhost:9000/presigned-url", downloadUrl);
+        String downloadUrl = fileStorageService.getSecureDownloadUrl(scannedFile.getUuid(), buyerId.toString());
 
-                System.out.println("FULL END-TO-END PIPELINE VERIFIED SUCCESSFULLY");
-        }
+        // Verify we got a URL from MinIO preview bucket
+        verify(minioService, atLeastOnce()).getPresignedUrlFromBucket(
+                "digital-assets-preview", scannedFile.getObjectKey());
+        assertNotNull(downloadUrl);
+        assertEquals("http://localhost:9000/presigned-url", downloadUrl);
+
+        System.out.println("FULL END-TO-END PIPELINE VERIFIED SUCCESSFULLY");
+    }
+
+    @Test
+    public void testUploadSourceFile() throws Exception {
+        // Setup category and product
+        Category category = new Category();
+        category.setName("Test Category");
+        category = categoryRepository.save(category);
+
+        CreateProductRequest createReq = new CreateProductRequest();
+        createReq.setTitle("Test Source Product");
+        createReq.setDescription("Test description");
+        createReq.setPrice(BigDecimal.valueOf(10.99));
+        createReq.setCategoryId(category.getId());
+
+        Product product = productService.createProduct(createReq, sellerId);
+
+        byte[] fileBytes = "test content".getBytes();
+        MockMultipartFile mockFile = new MockMultipartFile(
+                "file", "test.zip", "application/zip", fileBytes);
+
+        when(minioService.getPresignedUrlFromBucket(anyString(), anyString()))
+                .thenReturn("http://localhost:9000/presigned-url");
+        when(minioService.downloadStreamFromBucket(eq("digital-assets-quarantine"), anyString()))
+                .thenAnswer(invocation -> new ByteArrayInputStream(fileBytes));
+
+        // ✅ Upload SOURCE file
+        FileEntity uploadedFile = fileStorageService.uploadAndProcessFile(
+                product.getId(), mockFile, "SOURCE");
+
+        assertNotNull(uploadedFile);
+        assertEquals("SOURCE", uploadedFile.getFileType());
+        assertEquals("digital-assets-quarantine", uploadedFile.getStorageBucket());
+
+        // Mock scan
+        doAnswer(invocation -> {
+            FileEntity entity = invocation.getArgument(1, FileEntity.class);
+            entity.setSecurityStatus(FileSecurityStatus.CLEAN.name());
+            return null;
+        }).when(fileScanService).scanFile(any(File.class), any(FileEntity.class));
+
+        FileScanJobMessage message = FileScanJobMessage.builder().fileUuid(uploadedFile.getUuid()).build();
+        scanWorker.processScanJob(message);
+
+        // ✅ File moves to SOURCE bucket (không phải preview)
+        FileEntity scannedFile = fileRepository.findByUuidAndStatus(uploadedFile.getUuid(), FileStatus.ACTIVE)
+                .orElseThrow();
+        assertEquals("digital-assets-source", scannedFile.getStorageBucket());
+
+        // ✅ SOURCE file không có thumbnail/watermark
+        verify(minioService, never()).uploadStreamToBucket(
+                eq("digital-assets-preview"),
+                any(InputStream.class),
+                anyLong(),
+                anyString(),
+                argThat(key -> key != null && (key.contains("resized_") || key.contains("watermark_"))));
+    }
 }

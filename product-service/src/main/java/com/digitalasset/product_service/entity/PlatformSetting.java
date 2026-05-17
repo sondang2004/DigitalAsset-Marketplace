@@ -17,6 +17,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class PlatformSetting {
     @Id
+    @Column(name = "setting_key", nullable = false)
     private String key;
 
     @Column(nullable = false)

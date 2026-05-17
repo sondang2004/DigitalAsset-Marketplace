@@ -1,11 +1,13 @@
 package com.digitalasset.product_service.controller;
 
+import com.digitalasset.product_service.dto.response.FileInfoDto;
 import com.digitalasset.product_service.dto.response.InternalProductStorageDto;
 import com.digitalasset.product_service.entity.FileEntity;
 import com.digitalasset.product_service.entity.Product;
 import com.digitalasset.product_service.entity.ProductStatus;
 import com.digitalasset.product_service.exception.AppException;
 import com.digitalasset.product_service.exception.ErrorCode;
+import com.digitalasset.product_service.service.FileStorageService;
 import com.digitalasset.product_service.service.ProductService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,6 +24,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class InternalProductController {
     private final ProductService productService;
+    private final FileStorageService fileStorageService;
 
     @GetMapping("/products/{productId}/storage")
     public InternalProductStorageDto getProductStorageMetadata(@PathVariable UUID productId) {
@@ -63,6 +66,23 @@ public class InternalProductController {
                 .contentType(sourceFile.getContentType())
                 .fileSize(sourceFile.getFileSize())
                 .originalFilename(sourceFile.getOriginalFilename())
+                .build();
+    }
+
+    @GetMapping("/files/{fileUuid}/info")
+    public FileInfoDto getFileInfo(@PathVariable UUID fileUuid) {
+        log.info("Internal request: Getting file info for file: {}", fileUuid);
+        FileEntity file = fileStorageService.getFile(fileUuid);
+        Product product = file.getProduct();
+        return FileInfoDto.builder()
+                .productId(product.getId())
+                .objectKey(file.getObjectKey())
+                .storageBucket(file.getStorageBucket())
+                .contentType(file.getContentType())
+                .fileSize(file.getFileSize())
+                .originalFilename(file.getOriginalFilename())
+                .fileHash(file.getFileHash())
+                .encryptedAssetKey(file.getEncryptedAssetKey())
                 .build();
     }
 

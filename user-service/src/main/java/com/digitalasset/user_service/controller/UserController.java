@@ -17,6 +17,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -41,12 +42,14 @@ public class UserController {
     private final FileStorageService fileStorageService;
 
     @PostMapping
-    public ApiResponse<Void> registerUser(@RequestBody CreateUserRequest request) {
+    public ResponseEntity<ApiResponse<Void>> registerUser(@RequestBody CreateUserRequest request) {
         userService.registerUser(request);
-        return ApiResponse.<Void>builder()
-                .code(HttpStatus.CREATED.value())
-                .message("Profile created successfully")
-                .build();
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+                ApiResponse.<Void>builder()
+                        .code(HttpStatus.CREATED.value())
+                        .message("Profile created successfully")
+                        .build()
+        );
     }
 
     @GetMapping("/me")

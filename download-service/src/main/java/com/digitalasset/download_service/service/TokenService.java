@@ -79,6 +79,36 @@ public class TokenService {
         }
     }
 
+    public String generateTokenForFile(UUID fileUuid, UUID userId, String ipAddress, String deviceFingerprint, long ttlSeconds) {
+        long expires = Instant.now().plusSeconds(ttlSeconds).getEpochSecond();
+        String payload = userId.toString() + ":" + fileUuid.toString() + ":" + expires;
+        String b64Payload = Base64.getUrlEncoder().withoutPadding().encodeToString(payload.getBytes(StandardCharsets.UTF_8));
+        String signatureBasis = userId.toString() + fileUuid.toString() + ipAddress + deviceFingerprint + expires;
+        String b64Signature = calculateHmac(signatureBasis);
+        return b64Payload + "." + b64Signature;
+    }
+
+    public UUID validateTokenForFile(String token, UUID userId, String ipAddress, String deviceFingerprint) {
+        String[] parts = token.split("\\.");
+        if (parts.length != 2) throw new RuntimeException("Malformed token");
+        String payload = new String(Base64.getUrlDecoder().decode(parts[0]), StandardCharsets.UTF_8);
+        String[] payloadParts = payload.split(":");
+        if (payloadParts.length != 3) throw new RuntimeException("Invalid token payload");
+        UUID tokenUserId = UUID.fromString(payloadParts[0]);
+        UUID tokenFileUuid = UUID.fromString(payloadParts[1]);
+        long expires = Long.parseLong(payloadParts[2]);
+
+        if (!userId.equals(tokenUserId)) throw new RuntimeException("Token does not belong to this user");
+        if (Instant.now().getEpochSecond() > expires) throw new RuntimeException("Token expired");
+
+        String signatureBasis = tokenUserId.toString() + tokenFileUuid.toString() + ipAddress + deviceFingerprint + expires;
+        String expectedSignature = calculateHmac(signatureBasis);
+        if (!MessageDigest.isEqual(expectedSignature.getBytes(StandardCharsets.UTF_8), parts[1].getBytes(StandardCharsets.UTF_8))) {
+            throw new RuntimeException("Invalid signature or IP/Device mismatch");
+        }
+        return tokenFileUuid;
+    }
+
     private String calculateHmac(String data) {
         try {
             Mac mac = Mac.getInstance(HMAC_ALGO);

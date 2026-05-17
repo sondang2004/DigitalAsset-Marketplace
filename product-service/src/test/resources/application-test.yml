@@ -1,0 +1,54 @@
+spring:
+  main:
+    allow-bean-definition-overriding: true
+  datasource:
+    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+    show-sql: true
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: guest
+    password: guest
+    listener:
+      simple:
+        auto-startup: false
+      direct:
+        auto-startup: false
+  # KHÔNG CÓ security.oauth2 (comment hết)
+
+minio:
+  url: http://localhost:9000
+  access-key: minioadmin
+  secret-key: minioadmin123
+  preview-bucket: digital-assets-preview
+  source-bucket: digital-assets-source
+  quarantine-bucket: digital-assets-quarantine
+
+payment-service:
+  url: http://localhost:8086/payment
+user-service:
+  url: http://localhost:8082/user
+download-service:
+  url: http://localhost:8085/download
+
+app:
+  rabbitmq:
+    exchange: digital-assets-exchange
+    scan-routing-key: file.scan
+    scan-queue: file-scan-queue
+
+keycloak:
+  server-url: http://localhost:8080
+  realm: test
+
+ffmpeg:
+  path: ffmpeg

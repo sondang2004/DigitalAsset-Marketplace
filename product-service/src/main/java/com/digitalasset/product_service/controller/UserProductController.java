@@ -2,6 +2,9 @@ package com.digitalasset.product_service.controller;
 
 import com.digitalasset.product_service.dto.response.DownloadUrlResponse;
 import com.digitalasset.product_service.entity.FileEntity;
+import com.digitalasset.product_service.entity.FileSecurityStatus;
+import com.digitalasset.product_service.entity.FileStatus;
+import com.digitalasset.product_service.entity.Product;
 import com.digitalasset.product_service.service.FileStorageService;
 import com.digitalasset.product_service.service.ProductService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -38,6 +41,7 @@ public class UserProductController {
             @AuthenticationPrincipal Jwt jwt) {
 
         String userId = jwt.getSubject();
+        Product product = productService.getProductById(productId);
 
         // Kiểm tra đã mua
         if (!productService.hasUserPurchasedProduct(productId, userId)) {
@@ -49,10 +53,12 @@ public class UserProductController {
 
         // Tạo presigned URLs
         List<DownloadUrlResponse> responses = sourceFiles.stream()
+                .filter(file -> FileSecurityStatus.CLEAN.name().equals(file.getSecurityStatus()))
+                .filter(file -> file.getStatus() == FileStatus.ACTIVE)
                 .map(file -> DownloadUrlResponse.builder()
                         .fileId(file.getUuid())
                         .filename(file.getOriginalFilename())
-                        .downloadUrl(fileStorageService.getSecureDownloadUrl(file.getUuid()))
+                        .downloadUrl(fileStorageService.getSecureDownloadUrl(file.getUuid(), userId))
                         .fileSize(file.getFileSize())
                         .contentType(file.getContentType())
                         .build())
