@@ -14,6 +14,11 @@ import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.MemoryCacheImageOutputStream;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -21,6 +26,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Iterator;
 import java.util.List;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
@@ -121,14 +127,7 @@ class DrmAndUtilsTest {
         UUID productId = UUID.randomUUID();
         String encryptedPayload = fingerprintService.generatePayload(userId, productId, "2026-05-17T12:00:00", "device", "hash");
 
-        BufferedImage image = new BufferedImage(512, 512, BufferedImage.TYPE_INT_RGB);
-        for (int y = 0; y < image.getHeight(); y++) {
-            for (int x = 0; x < image.getWidth(); x++) {
-                int gray = (x * 3 + y * 5) & 0xFF;
-                image.setRGB(x, y, (gray << 16) | (gray << 8) | gray);
-            }
-        }
-
+        BufferedImage image = texturedImage(768, 768);
         ByteArrayOutputStream imageBytes = new ByteArrayOutputStream();
         ImageIO.write(image, "png", imageBytes);
 
@@ -142,6 +141,38 @@ class DrmAndUtilsTest {
 
         BufferedImage watermarkedImage = ImageIO.read(new ByteArrayInputStream(watermarked));
         assertThat(ImageSteganographyProcessor.extractDctForensicId(watermarkedImage)).isNotBlank();
+    }
+
+    @Test
+    void imageDctWatermark_ShouldSurviveModerateJpegCompressionAndResize() throws Exception {
+        String encryptedPayload = "encrypted-payload-for-dct-robustness-check";
+        BufferedImage image = texturedImage(768, 768);
+        ByteArrayOutputStream imageBytes = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", imageBytes);
+
+        ImageSteganographyProcessor processor = new ImageSteganographyProcessor();
+        byte[] watermarkedBytes = processor.process(new ByteArrayInputStream(imageBytes.toByteArray()), encryptedPayload).readAllBytes();
+        BufferedImage watermarked = ImageIO.read(new ByteArrayInputStream(watermarkedBytes));
+        String forensicId = ImageSteganographyProcessor.extractDctForensicId(watermarked);
+
+        assertThat(forensicId).isNotBlank();
+        assertThat(ImageSteganographyProcessor.extractDctForensicId(jpegRoundTrip(watermarked, 0.90f))).isEqualTo(forensicId);
+        assertThat(ImageSteganographyProcessor.extractDctForensicId(jpegRoundTrip(watermarked, 0.80f))).isEqualTo(forensicId);
+        assertThat(ImageSteganographyProcessor.extractDctForensicId(resize(watermarked, 720, 720))).isEqualTo(forensicId);
+    }
+
+    @Test
+    void imageDctWatermark_ShouldFallBackToLsbOnlyForSmallImages() throws Exception {
+        BufferedImage image = texturedImage(40, 40);
+        ByteArrayOutputStream imageBytes = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", imageBytes);
+
+        ImageSteganographyProcessor processor = new ImageSteganographyProcessor();
+        byte[] watermarkedBytes = processor.process(new ByteArrayInputStream(imageBytes.toByteArray()), "payload").readAllBytes();
+        BufferedImage watermarked = ImageIO.read(new ByteArrayInputStream(watermarkedBytes));
+
+        assertThat(watermarkedBytes).isNotEmpty();
+        assertThat(ImageSteganographyProcessor.extractDctForensicId(watermarked)).isNull();
     }
 
     @Test
@@ -228,5 +259,47 @@ class DrmAndUtilsTest {
         assertThat(fallback.supports("anything")).isTrue();
         String result = new String(fallback.process(new ByteArrayInputStream("raw".getBytes(StandardCharsets.UTF_8)), "payload").readAllBytes(), StandardCharsets.UTF_8);
         assertThat(result).contains("raw").contains("DRM_PAYLOAD [payload]");
+    }
+
+    private static BufferedImage texturedImage(int width, int height) {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                int r = (x * 7 + y * 3 + ((x / 11) % 2) * 31) & 0xFF;
+                int g = (x * 5 + y * 9 + ((y / 13) % 2) * 29) & 0xFF;
+                int b = (x * 2 + y * 11 + ((x + y) / 17) * 19) & 0xFF;
+                image.setRGB(x, y, (r << 16) | (g << 8) | b);
+            }
+        }
+        return image;
+    }
+
+    private static BufferedImage jpegRoundTrip(BufferedImage image, float quality) throws Exception {
+        Iterator<ImageWriter> writers = ImageIO.getImageWritersByFormatName("jpg");
+        ImageWriter writer = writers.next();
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (MemoryCacheImageOutputStream imageOutput = new MemoryCacheImageOutputStream(output)) {
+            writer.setOutput(imageOutput);
+            ImageWriteParam params = writer.getDefaultWriteParam();
+            params.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+            params.setCompressionQuality(quality);
+            writer.write(null, new javax.imageio.IIOImage(image, null, null), params);
+        } finally {
+            writer.dispose();
+        }
+        return ImageIO.read(new ByteArrayInputStream(output.toByteArray()));
+    }
+
+    private static BufferedImage resize(BufferedImage image, int width, int height) {
+        BufferedImage resized = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = resized.createGraphics();
+        try {
+            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            graphics.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            graphics.drawImage(image, 0, 0, width, height, null);
+        } finally {
+            graphics.dispose();
+        }
+        return resized;
     }
 }

@@ -93,7 +93,7 @@ class ControllerConfigExceptionTest {
         when(extractionService.extractIdentity("content".getBytes(), "asset.txt")).thenReturn(result);
         when(userServiceClient.getUserInfo(userId)).thenReturn(ApiResponse.<UserInfoResponse>builder()
                 .code(200)
-                .result(new UserInfoResponse(userId, "user@example.com", "A", "B", "USER"))
+                .result(new UserInfoResponse(userId, "user@example.com", "A", "B", "USER", "ACTIVE"))
                 .build());
         when(productServiceClient.getProduct(productId)).thenReturn(ApiResponse.<ProductResponse>builder()
                 .code(200)

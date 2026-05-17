@@ -2,6 +2,7 @@ package com.digitalasset.download_service.service;
 
 import com.digitalasset.download_service.client.PaymentServiceClient;
 import com.digitalasset.download_service.client.ProductServiceClient;
+import com.digitalasset.download_service.client.UserServiceClient;
 import com.digitalasset.download_service.drm.FingerprintService;
 import com.digitalasset.download_service.drm.WatermarkEngine;
 import com.digitalasset.download_service.dto.response.InternalProductStorageDto;
@@ -38,6 +39,7 @@ class DownloadServiceTest {
     @Mock private KmsService kmsService;
     @Mock private PaymentServiceClient paymentServiceClient;
     @Mock private LogService logService;
+    @Mock private UserServiceClient userServiceClient;
 
     @Test
     void requestDownloadToken_ShouldIssueTokenAndPropagateFailures() {
@@ -164,6 +166,7 @@ class DownloadServiceTest {
                 kmsService,
                 paymentServiceClient,
                 new ObjectMapper(),
-                logService);
+                logService,
+                userServiceClient);
     }
 }
