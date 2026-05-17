@@ -2,8 +2,12 @@ package com.digitalasset.download_service.service;
 
 import com.digitalasset.download_service.client.PaymentServiceClient;
 import com.digitalasset.download_service.client.ProductServiceClient;
+import com.digitalasset.download_service.client.UserServiceClient;
 import com.digitalasset.download_service.dto.request.SecurityLogRequest;
+import com.digitalasset.download_service.dto.response.ApiResponse;
 import com.digitalasset.download_service.dto.response.InternalProductStorageDto;
+import com.digitalasset.download_service.dto.response.ProductResponse;
+import com.digitalasset.download_service.dto.response.UserInfoResponse;
 import com.digitalasset.download_service.utils.AES256EncryptionUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jwt.SignedJWT;
@@ -20,6 +24,7 @@ import reactor.core.scheduler.Schedulers;
 import java.io.InputStream;
 import java.text.ParseException;
 import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.UUID;
 
 import com.digitalasset.download_service.drm.FingerprintService;
@@ -42,6 +47,7 @@ public class DownloadService {
     private final PaymentServiceClient paymentServiceClient;
     private final ObjectMapper objectMapper;
     private final LogService logService;   // <--- Thêm vào
+    private final UserServiceClient userServiceClient;
 
     // 1. Request Token
     public Mono<String> requestDownloadToken(UUID userId, UUID productId, String ipAddress,
@@ -50,15 +56,11 @@ public class DownloadService {
         String userEmail = extractEmailFromToken(token);
 
         return verifyPreconditions(userId, productId, ipAddress, deviceFingerprint, token)
-                .flatMap(valid -> {
-                    if (valid) {
-                        String downloadToken = tokenService.generateToken(userId, productId, ipAddress, deviceFingerprint, 3600);
-                        saveLogSafe(userId, productId, ipAddress, deviceFingerprint,
-                                "TOKEN_ISSUED", "REQUEST_TOKEN", 0.0, null, null, userEmail, token, null, null);
-                        return Mono.just(downloadToken);
-                    } else {
-                        return Mono.error(new RuntimeException("Precondition validation failed"));
-                    }
+                .flatMap(riskScore -> {
+                    String downloadToken = tokenService.generateToken(userId, productId, ipAddress, deviceFingerprint, 3600);
+                    saveLogSafe(userId, productId, ipAddress, deviceFingerprint,
+                            "TOKEN_ISSUED", "REQUEST_TOKEN", riskScore, null, null, userEmail, token, null, null);
+                    return Mono.just(downloadToken);
                 })
                 .onErrorResume(e -> {
                     saveLogSafe(userId, productId, ipAddress, deviceFingerprint,
@@ -98,21 +100,18 @@ public class DownloadService {
         log.info("Requesting download token for file: {}, user: {}", fileUuid, userId);
         String userEmail = extractEmailFromToken(token);
 
-        // 1. Lấy thông tin file từ product-service
         return Mono.fromCallable(() -> productServiceClient.getFileInfo(fileUuid))
                 .flatMap(meta -> {
+                    if (meta == null || meta.getProductId() == null) {
+                        return Mono.error(new RuntimeException("File not found"));
+                    }
                     UUID productId = meta.getProductId();
-                    // 2. Kiểm tra ownership và fraud (dùng productId)
                     return verifyPreconditions(userId, productId, ipAddress, deviceFingerprint, token)
-                            .flatMap(valid -> {
-                                if (valid) {
-                                    String downloadToken = tokenService.generateTokenForFile(fileUuid, userId, ipAddress, deviceFingerprint, 3600);
-                                    saveLogSafe(userId, productId, ipAddress, deviceFingerprint,
-                                            "TOKEN_ISSUED", "REQUEST_TOKEN_FILE", 0.0, null, null, userEmail, token, null, null);
-                                    return Mono.just(downloadToken);
-                                } else {
-                                    return Mono.error(new RuntimeException("Precondition validation failed"));
-                                }
+                            .flatMap(riskScore -> {
+                                String downloadToken = tokenService.generateTokenForFile(fileUuid, userId, ipAddress, deviceFingerprint, 3600);
+                                saveLogSafe(userId, productId, ipAddress, deviceFingerprint,
+                                        "TOKEN_ISSUED", "REQUEST_TOKEN_FILE", riskScore, null, null, userEmail, token, null, null);
+                                return Mono.just(downloadToken);
                             });
                 })
                 .onErrorResume(e -> {
@@ -149,21 +148,52 @@ public class DownloadService {
     }
 
     // 3. Verify Preconditions
-    private Mono<Boolean> verifyPreconditions(UUID userId, UUID productId, String ipAddress,
-                                              String deviceFingerprint, String token) {
+    private Mono<Double> verifyPreconditions(UUID userId, UUID productId, String ipAddress,
+                                             String deviceFingerprint, String token) {
         log.info("Verifying preconditions for user: {}, product: {}", userId, productId);
 
-        Mono<Boolean> licenseCheck = licenseService.validateLicense(userId, productId, token, deviceFingerprint)
-                .flatMap(valid -> valid ? Mono.just(true) : Mono.error(new RuntimeException("Access Denied: ...")));
-
-        Mono<Boolean> fraudCheck = fraudDetectionService.evaluateRisk(userId, ipAddress, deviceFingerprint, token)
-                .flatMap(score -> {
-                    if (score > 0.9) return Mono.error(new RuntimeException("Account Suspended due to suspicious activity."));
-                    if (score > 0.7) return Mono.error(new RuntimeException("Download Blocked: Unusual activity detected."));
-                    return Mono.just(true);
+        // 1. Kiểm tra product tồn tại
+        return checkProductExists(productId)
+                .flatMap(exists -> {
+                    if (!exists) {
+                        return Mono.error(new RuntimeException("Product not found"));
+                    }
+                    // 2. Kiểm tra user có bị suspend không
+                    return checkUserNotSuspended(userId, token);
+                })
+                .flatMap(notSuspended -> {
+                    if (!notSuspended) {
+                        return Mono.error(new RuntimeException("Account Suspended due to suspicious activity."));
+                    }
+                    // 3. License check (trả về Mono<Boolean>)
+                    Mono<Boolean> licenseCheck = licenseService.validateLicense(userId, productId, token, deviceFingerprint)
+                            .flatMap(valid -> valid ? Mono.just(true) : Mono.error(new RuntimeException("Access Denied")));
+                    // 4. Fraud check (trả về risk score)
+                    Mono<Double> fraudCheck = fraudDetectionService.evaluateRisk(userId, ipAddress, deviceFingerprint, token)
+                            .flatMap(score -> {
+                                if (score > 0.9) {
+                                    suspendUserAsync(userId, token);
+                                    return Mono.error(new RuntimeException("Account Suspended due to suspicious activity."));
+                                }
+                                if (score > 0.7) {
+                                    return Mono.error(new RuntimeException("Download Blocked: Unusual activity detected."));
+                                }
+                                return Mono.just(score);
+                            });
+                    // Kết hợp: licenseCheck phải thành công, lấy kết quả từ fraudCheck
+                    return licenseCheck.then(fraudCheck);
                 });
+    }
 
-        return Mono.zip(licenseCheck, fraudCheck).map(tuple -> true);
+    private void suspendUserAsync(UUID userId, String token) {
+        Mono.fromRunnable(() -> {
+            try {
+                userServiceClient.suspendUser(userId.toString(), Map.of("reason", "Auto-suspended due to high risk score > 0.9"));
+                log.info("User {} suspended automatically", userId);
+            } catch (Exception e) {
+                log.error("Failed to auto-suspend user {}", userId, e);
+            }
+        }).subscribeOn(Schedulers.boundedElastic()).subscribe();
     }
 
     // 4. Process Download Stream
@@ -313,5 +343,26 @@ public class DownloadService {
     public Mono<InternalProductStorageDto> getFileMetadata(String token, UUID userId, String ipAddress, String deviceFingerprint) {
         UUID fileUuid = tokenService.validateTokenForFile(token, userId, ipAddress, deviceFingerprint);
         return Mono.fromCallable(() -> productServiceClient.getFileInfo(fileUuid));
+    }
+
+    private Mono<Boolean> checkProductExists(UUID productId) {
+        return Mono.fromCallable(() -> {
+            ApiResponse<ProductResponse> response = productServiceClient.getProduct(productId);
+            return response != null && response.isSuccess() && response.getResult() != null;
+        }).onErrorReturn(false);
+    }
+
+    private Mono<Boolean> checkUserNotSuspended(UUID userId, String token) {
+        return Mono.fromCallable(() -> {
+            ApiResponse<UserInfoResponse> response = userServiceClient.getUserInfo(userId);
+            if (response != null && response.getResult() != null) {
+                String status = response.getResult().getStatus();
+                if ("SUSPENDED".equalsIgnoreCase(status)) {
+                    log.warn("User {} is SUSPENDED, blocking download", userId);
+                    return false;
+                }
+            }
+            return true;
+        }).onErrorReturn(true);
     }
 }

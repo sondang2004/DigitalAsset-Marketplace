@@ -61,8 +61,7 @@ public class FraudDetectionService {
                 paymentServiceClient.createLog(logRequest, "Bearer " + token);
             }
             if (riskScore > SUSPEND_THRESHOLD) {
-                log.warn("Auto-suspending user {} due to high risk score: {}", userId, riskScore);
-                return suspendUser(userId).thenReturn(riskScore);
+                log.warn("High risk score {} for user {}, but suspension will be handled by caller", riskScore, userId);
             }
 
             return Mono.just(riskScore);
