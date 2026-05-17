@@ -36,9 +36,19 @@ public class LicenseService {
      */
     public Mono<Boolean> validateLicense(UUID userId, UUID productId, String token, String deviceFingerprint) {
         return checkOwnership(userId, productId, token)
-                .flatMap(owned -> owned ? isLicenseRevoked(userId, productId, token) : Mono.just(false))
-                .flatMap(revoked -> revoked ? Mono.just(false) : checkDeviceLimit(userId, productId, deviceFingerprint, token))
-                .flatMap(deviceOk -> deviceOk ? checkDownloadLimit(userId, productId) : Mono.just(false));
+                .flatMap(owned -> {
+                    if (!owned) {
+                        return Mono.just(false);
+                    }
+                    return isLicenseRevoked(userId, productId, token)
+                            .flatMap(revoked -> {
+                                if (revoked) {
+                                    return Mono.just(false);
+                                }
+                                return checkDeviceLimit(userId, productId, deviceFingerprint, token);
+                            })
+                            .flatMap(deviceOk -> deviceOk ? checkDownloadLimit(userId, productId) : Mono.just(false));
+                });
     }
 
     /**

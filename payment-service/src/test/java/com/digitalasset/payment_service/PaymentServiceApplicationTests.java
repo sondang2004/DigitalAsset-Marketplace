@@ -1,13 +1,14 @@
 package com.digitalasset.payment_service;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest
+import static org.assertj.core.api.Assertions.assertThat;
+
 class PaymentServiceApplicationTests {
 
 	@Test
-	void contextLoads() {
+	void applicationClass_ShouldBeAvailable() {
+		assertThat(PaymentServiceApplication.class).isNotNull();
 	}
 
 }

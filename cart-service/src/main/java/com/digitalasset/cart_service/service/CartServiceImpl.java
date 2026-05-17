@@ -77,14 +77,15 @@ public class CartServiceImpl implements
         }
 
         // Prevent adding already owned product
+        OwnershipResponse ownershipResponse = null;
         try {
-            OwnershipResponse ownershipResponse = productServiceClient.checkOwnership(productId);
-            if (ownershipResponse != null && ownershipResponse.isOwned()) {
-                throw new AlreadyOwnedException("You already own this product.");
-            }
+            ownershipResponse = productServiceClient.checkOwnership(productId);
         } catch (Exception e) {
             // Ignore failure because Feign might throw 401 if token is missing
             System.err.println("Could not verify ownership: " + e.getMessage());
+        }
+        if (ownershipResponse != null && ownershipResponse.isOwned()) {
+            throw new AlreadyOwnedException("You already own this product.");
         }
 
         // Create CartItem
