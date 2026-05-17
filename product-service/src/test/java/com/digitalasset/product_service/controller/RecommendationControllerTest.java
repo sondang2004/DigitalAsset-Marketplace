@@ -3,6 +3,7 @@ package com.digitalasset.product_service.controller;
 import com.digitalasset.product_service.dto.response.RecommendationResponse;
 import com.digitalasset.product_service.service.RecommendationService;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -28,6 +29,8 @@ class RecommendationControllerTest {
 
     @MockitoBean
     private RecommendationService recommendationService;
+
+    @MockitoBean protected RabbitTemplate rabbitTemplate;
 
     @Test
     void getRecommendations_ShouldReturnOk() throws Exception {

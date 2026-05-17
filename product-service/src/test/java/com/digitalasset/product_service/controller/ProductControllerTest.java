@@ -8,6 +8,7 @@ import com.digitalasset.product_service.repository.ProductRepository;
 import com.digitalasset.product_service.service.ProductService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -43,6 +44,8 @@ class ProductControllerTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @MockitoBean protected RabbitTemplate rabbitTemplate;
 
     @MockitoBean
     private ProductService productService;

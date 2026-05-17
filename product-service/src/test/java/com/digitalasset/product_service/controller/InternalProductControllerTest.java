@@ -8,6 +8,7 @@ import com.digitalasset.product_service.entity.ProductStatus;
 import com.digitalasset.product_service.service.FileStorageService;
 import com.digitalasset.product_service.service.ProductService;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -32,6 +33,8 @@ class InternalProductControllerTest {
 
     @MockitoBean
     private ProductService productService;
+
+    @MockitoBean protected RabbitTemplate rabbitTemplate;
 
     @MockitoBean
     private FileStorageService fileStorageService;

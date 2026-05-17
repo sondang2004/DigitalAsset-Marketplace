@@ -3,6 +3,7 @@ package com.digitalasset.product_service.controller;
 import com.digitalasset.product_service.dto.response.PlatformSettingsResponse;
 import com.digitalasset.product_service.service.PlatformSettingService;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -23,6 +24,8 @@ class InternalSettingsControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockitoBean protected RabbitTemplate rabbitTemplate;
 
     @MockitoBean
     private PlatformSettingService platformSettingService;

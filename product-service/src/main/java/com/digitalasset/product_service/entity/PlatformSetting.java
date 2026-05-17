@@ -20,7 +20,7 @@ public class PlatformSetting {
     @Column(name = "setting_key", nullable = false)
     private String key;
 
-    @Column(nullable = false)
+    @Column(name = "setting_value", nullable = false)
     private String value;
 
     private String description;

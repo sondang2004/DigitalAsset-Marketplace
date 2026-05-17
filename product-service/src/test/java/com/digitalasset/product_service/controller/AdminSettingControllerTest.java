@@ -6,6 +6,7 @@ import com.digitalasset.product_service.service.PlatformSettingService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -43,6 +44,8 @@ public class AdminSettingControllerTest {
 
     @Autowired
     private WebApplicationContext context;
+
+    @MockitoBean protected RabbitTemplate rabbitTemplate;
 
     private MockMvc mockMvc;
     private final ObjectMapper objectMapper = new ObjectMapper();
