@@ -59,6 +59,12 @@ public class Cart {
     }
 
     public void removeItem(UUID productId) {
-        items.removeIf(item -> item.getProductId().equals(productId));
+        items.removeIf(item -> {
+            boolean removed = item.getProductId().equals(productId);
+            if (removed) {
+                item.setCart(null);
+            }
+            return removed;
+        });
     }
 }
