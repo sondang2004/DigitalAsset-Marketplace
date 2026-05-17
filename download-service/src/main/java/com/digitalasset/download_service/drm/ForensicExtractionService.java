@@ -48,7 +48,12 @@ public class ForensicExtractionService {
                 ExtractionResult result = extractFromFallback(fileBytes);
                 if (result != null) return result;
                 if (lowerName.endsWith(".png") || lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) {
-                    return extractFromImage(fileBytes);
+                    ExtractionResult imageResult = extractFromImage(fileBytes);
+                    if (imageResult != null) return imageResult;
+                    String forensicId = extractDctForensicId(fileBytes);
+                    if (forensicId != null) {
+                        log.info("DCT forensicId extracted but full payload is unavailable with current API contract: {}", forensicId);
+                    }
                 }
                 return null;
             }
@@ -294,6 +299,17 @@ public class ForensicExtractionService {
             return parsePayload(decrypted);
         } catch (Exception e) {
             log.error("Image LSB extraction failed", e);
+            return null;
+        }
+    }
+
+    private String extractDctForensicId(byte[] fileBytes) {
+        try (ByteArrayInputStream bais = new ByteArrayInputStream(fileBytes)) {
+            BufferedImage image = ImageIO.read(bais);
+            if (image == null) return null;
+            return ImageSteganographyProcessor.extractDctForensicId(image);
+        } catch (Exception e) {
+            log.warn("DCT forensicId extraction failed", e);
             return null;
         }
     }

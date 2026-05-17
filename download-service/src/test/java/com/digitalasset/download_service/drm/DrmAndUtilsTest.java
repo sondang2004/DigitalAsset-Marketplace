@@ -114,6 +114,37 @@ class DrmAndUtilsTest {
     }
 
     @Test
+    void imageProcessor_ShouldKeepLsbAndAddDctForensicIdForLargeImages() throws Exception {
+        FingerprintService fingerprintService = new FingerprintService();
+        ReflectionTestUtils.setField(fingerprintService, "encryptionKey", BASE64_KEY);
+        UUID userId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        String encryptedPayload = fingerprintService.generatePayload(userId, productId, "2026-05-17T12:00:00", "device", "hash");
+
+        BufferedImage image = new BufferedImage(512, 512, BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                int gray = (x * 3 + y * 5) & 0xFF;
+                image.setRGB(x, y, (gray << 16) | (gray << 8) | gray);
+            }
+        }
+
+        ByteArrayOutputStream imageBytes = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", imageBytes);
+
+        ImageSteganographyProcessor processor = new ImageSteganographyProcessor();
+        byte[] watermarked = processor.process(new ByteArrayInputStream(imageBytes.toByteArray()), encryptedPayload).readAllBytes();
+
+        ForensicExtractionService extractionService = new ForensicExtractionService(fingerprintService);
+        ForensicExtractionService.ExtractionResult result = extractionService.extractIdentity(watermarked, "asset.png");
+        assertThat(result.userId()).isEqualTo(userId);
+        assertThat(result.productId()).isEqualTo(productId);
+
+        BufferedImage watermarkedImage = ImageIO.read(new ByteArrayInputStream(watermarked));
+        assertThat(ImageSteganographyProcessor.extractDctForensicId(watermarkedImage)).isNotBlank();
+    }
+
+    @Test
     void pdfProcessorAndForensicPdfExtraction_ShouldEmbedAndExtractPayload() throws Exception {
         FingerprintService fingerprintService = new FingerprintService();
         ReflectionTestUtils.setField(fingerprintService, "encryptionKey", BASE64_KEY);
