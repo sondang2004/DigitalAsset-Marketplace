@@ -91,4 +91,16 @@ public class KeycloakAdminService {
             throw new RuntimeException("Cannot disable user account", e);
         }
     }
+    public void enableUser(String userId) {
+        try {
+            UserResource userResource = keycloak.realm(keycloakConfig.getRealm()).users().get(userId);
+            UserRepresentation rep = userResource.toRepresentation();
+            rep.setEnabled(true);
+            userResource.update(rep);
+            log.info("Enabled user: {}", userId);
+        } catch (Exception e) {
+            log.error("Failed to enable user: {}", userId, e);
+            throw new RuntimeException("Cannot enable user account", e);
+        }
+    }
 }

@@ -88,7 +88,7 @@ class TokenAndLicenseServiceTest {
         UUID userId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
         when(paymentServiceClient.checkOwnership(productId, userId.toString(), "Bearer jwt"))
-                .thenReturn(ApiResponse.<Boolean>builder().code(200).result(true).build());
+                .thenReturn(true);
         when(revokedLicenseRepository.findById(any(UUID.class))).thenReturn(Mono.empty());
         when(licenseDeviceRepository.existsByLicenseIdAndDeviceFingerprint(any(UUID.class), eq("device"))).thenReturn(Mono.just(false));
         when(licenseDeviceRepository.countByLicenseId(any(UUID.class))).thenReturn(Mono.just(0L));
@@ -111,25 +111,37 @@ class TokenAndLicenseServiceTest {
         LicenseService service = new LicenseService(paymentServiceClient, downloadLimitRepository, revokedLicenseRepository, licenseDeviceRepository);
         UUID userId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
+
+        // Stub chung
         lenient().when(revokedLicenseRepository.findById(any(UUID.class))).thenReturn(Mono.empty());
         lenient().when(licenseDeviceRepository.existsByLicenseIdAndDeviceFingerprint(any(UUID.class), anyString())).thenReturn(Mono.just(true));
+
+        // Tạo DownloadLimit đã đạt giới hạn (999)
+        DownloadLimit limitReached = DownloadLimit.builder()
+                .userId(userId)
+                .productId(productId)
+                .downloadCount(999) // MAX_DOWNLOADS_PER_LICENSE = 999
+                .build();
         lenient().when(downloadLimitRepository.findByUserIdAndProductId(any(UUID.class), any(UUID.class)))
-                .thenReturn(Mono.just(DownloadLimit.builder().userId(userId).productId(productId).downloadCount(0).build()));
+                .thenReturn(Mono.just(limitReached));
         lenient().when(downloadLimitRepository.save(any(DownloadLimit.class))).thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
 
+        // Trường hợp ownership bị thu hồi
         when(paymentServiceClient.checkOwnership(productId, userId.toString(), "Bearer jwt"))
-                .thenReturn(ApiResponse.<Boolean>builder().code(200).result(false).build());
+                .thenReturn(false);
         StepVerifier.create(service.validateLicense(userId, productId, "jwt", "device"))
                 .expectNext(false)
                 .verifyComplete();
 
+        // Trường hợp license bị revoked
         when(paymentServiceClient.checkOwnership(productId, userId.toString(), "Bearer jwt"))
-                .thenReturn(ApiResponse.<Boolean>builder().code(200).result(true).build());
+                .thenReturn(true);
         when(revokedLicenseRepository.findById(any(UUID.class))).thenReturn(Mono.just(RevokedLicense.builder().licenseId(UUID.randomUUID()).reason("chargeback").build()));
         StepVerifier.create(service.validateLicense(userId, productId, "jwt", "device"))
                 .expectNext(false)
                 .verifyComplete();
 
+        // Trường hợp vượt quá số device (MAX_DEVICES_PER_LICENSE = 2)
         when(revokedLicenseRepository.findById(any(UUID.class))).thenReturn(Mono.empty());
         when(licenseDeviceRepository.existsByLicenseIdAndDeviceFingerprint(any(UUID.class), eq("device"))).thenReturn(Mono.just(false));
         when(licenseDeviceRepository.countByLicenseId(any(UUID.class))).thenReturn(Mono.just(2L));
@@ -137,9 +149,9 @@ class TokenAndLicenseServiceTest {
                 .expectNext(false)
                 .verifyComplete();
 
+        // Trường hợp vượt quá download limit
         when(licenseDeviceRepository.existsByLicenseIdAndDeviceFingerprint(any(UUID.class), eq("known-device"))).thenReturn(Mono.just(true));
-        when(downloadLimitRepository.findByUserIdAndProductId(userId, productId))
-                .thenReturn(Mono.just(DownloadLimit.builder().userId(userId).productId(productId).downloadCount(20).build()));
+        // Sử dụng limitReached đã có downloadCount = 999
         StepVerifier.create(service.validateLicense(userId, productId, "jwt", "known-device"))
                 .expectNext(false)
                 .verifyComplete();

@@ -67,6 +67,7 @@ public class UserController {
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody BecomeSellerRequest becomeSellerRequest) {
         var userId = jwt.getSubject();
+        userService.checkNotSuspended(userId);
         String username = jwt.getClaim("preferred_username");
         String email = jwt.getClaim("email");
         userService.requestSellerStatus(userId, username, email, becomeSellerRequest);
@@ -117,6 +118,7 @@ public class UserController {
     public ApiResponse<UpdateUserResponse> updateProfile(@AuthenticationPrincipal Jwt jwt, @RequestBody UpdateUserRequest request) {
 
         var userId = jwt.getSubject();
+        userService.checkNotSuspended(userId);
         var result = userService.updateUser(userId, request);
         return ApiResponse.<UpdateUserResponse>builder()
                 .code(HttpStatus.OK.value())
@@ -143,6 +145,7 @@ public class UserController {
             @RequestParam("file") MultipartFile file) {
 
         String userId = jwt.getSubject();
+        userService.checkNotSuspended(userId);
 
         // Validate file
         if (file == null || file.isEmpty()) {
@@ -181,6 +184,7 @@ public class UserController {
     @PreAuthorize("isAuthenticated()")
     public ApiResponse<Void> deleteAvatar(@AuthenticationPrincipal Jwt jwt) {
         String userId = jwt.getSubject();
+        userService.checkNotSuspended(userId);
         User user = userService.getUserById(userId, jwt);
         user.setAvatar(null);
         userRepository.save(user);

@@ -10,7 +10,7 @@ import java.util.UUID;
 @FeignClient(name = "payment-service", url = "${services.payment.url}")
 public interface PaymentServiceClient {
     @GetMapping("/api/v1/orders/ownership")
-    ApiResponse<Boolean> checkOwnership(
+    Boolean checkOwnership(
             @RequestParam("productId") UUID productId,
             @RequestParam("userId") String userId,
             @RequestHeader("Authorization") String authorization

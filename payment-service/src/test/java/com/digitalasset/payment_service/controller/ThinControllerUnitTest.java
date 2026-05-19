@@ -98,22 +98,31 @@ class ThinControllerUnitTest {
     }
 
     @Test
-    void adminRefundController_ShouldDelegateApproveRejectAndList() {
+    void adminRefundController_ShouldDelegateGetRefundsApproveReject() {
         AdminRefundController controller = new AdminRefundController(refundAdminService);
         UUID refundId = UUID.randomUUID();
         PageRequest pageable = PageRequest.of(0, 10);
         when(jwt.getSubject()).thenReturn("admin-123");
-        when(refundAdminService.getPendingRefunds(pageable)).thenReturn(new PageImpl<>(List.of(RefundRequestResponse.builder().id(refundId).build())));
-        RejectRefundRequest rejectRequest = new RejectRefundRequest();
 
-        ApiResponse<Page<RefundRequestResponse>> pending = controller.getPendingRefunds(pageable);
+        // Mock service.getRefunds (mới)
+        Page<RefundRequestResponse> mockPage = new PageImpl<>(List.of(RefundRequestResponse.builder().id(refundId).build()));
+        when(refundAdminService.getRefunds(any(), any(), any())).thenReturn(mockPage);
+
+        // Gọi API mới với status PENDING, không search
+        ApiResponse<Page<RefundRequestResponse>> response = controller.getRefunds(RefundStatus.PENDING, null, pageable);
+        assertThat(response.getCode()).isEqualTo(200);
+        assertThat(response.getResult().getContent()).hasSize(1);
+        verify(refundAdminService).getRefunds(eq(RefundStatus.PENDING), isNull(), eq(pageable));
+
+        // Test approve
         ApiResponse<Void> approved = controller.approveRefund(refundId, jwt);
-        ApiResponse<Void> rejected = controller.rejectRefund(refundId, jwt, rejectRequest);
-
-        assertThat(pending.getResult().getContent()).hasSize(1);
         assertThat(approved.getMessage()).contains("approved");
-        assertThat(rejected.getMessage()).contains("rejected");
         verify(refundAdminService).approveRefund(refundId, "admin-123");
+
+        // Test reject
+        RejectRefundRequest rejectRequest = new RejectRefundRequest();
+        ApiResponse<Void> rejected = controller.rejectRefund(refundId, jwt, rejectRequest);
+        assertThat(rejected.getMessage()).contains("rejected");
         verify(refundAdminService).rejectRefund(refundId, "admin-123", "No reason provided");
     }
 

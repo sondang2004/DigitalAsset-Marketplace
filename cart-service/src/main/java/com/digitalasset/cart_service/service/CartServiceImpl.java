@@ -11,6 +11,8 @@ import com.digitalasset.cart_service.exception.ProductUnavailableException;
 import com.digitalasset.cart_service.repository.CartItemRepository;
 import com.digitalasset.cart_service.repository.CartRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +27,7 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class CartServiceImpl implements
         GetCartUseCase,
         AddToCartUseCase,
@@ -44,6 +47,20 @@ public class CartServiceImpl implements
     private final ProductServiceClient productServiceClient;
 
     private static final BigDecimal PLATFORM_FEE_RATE = new BigDecimal("0.10");
+    
+    public BigDecimal getCurrentCommissionRate() {
+        try {
+            PlatformSettingsResponse settings = productServiceClient.getPlatformSettings();
+            if (settings != null && settings.getCommission() != null) {
+                Integer percent = settings.getCommission();
+                return BigDecimal.valueOf(percent)
+                        .divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP);
+            }
+        } catch (Exception e) {
+            log.error("Failed to fetch platform settings, using default rate", e);
+        }
+        return PLATFORM_FEE_RATE;
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -262,7 +279,8 @@ public class CartServiceImpl implements
             discount = subtotal.multiply(new BigDecimal("0.10")).setScale(2, RoundingMode.HALF_UP);
         }
         BigDecimal afterDiscount = subtotal.subtract(discount);
-        BigDecimal platformFee = afterDiscount.multiply(PLATFORM_FEE_RATE).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal platformFeeRate = getCurrentCommissionRate();
+        BigDecimal platformFee = afterDiscount.multiply(platformFeeRate).setScale(2, RoundingMode.HALF_UP);
         BigDecimal total = afterDiscount.add(platformFee).setScale(2, RoundingMode.HALF_UP);
 
         return CheckoutPayload.builder()
@@ -402,7 +420,8 @@ public class CartServiceImpl implements
         }
 
         BigDecimal afterDiscount = subtotal.subtract(discount);
-        BigDecimal platformFee = afterDiscount.multiply(PLATFORM_FEE_RATE).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal platformFeeRate = getCurrentCommissionRate();
+        BigDecimal platformFee = afterDiscount.multiply(platformFeeRate).setScale(2, RoundingMode.HALF_UP);
         BigDecimal total = afterDiscount.add(platformFee).setScale(2, RoundingMode.HALF_UP);
 
         return CartResponse.builder()

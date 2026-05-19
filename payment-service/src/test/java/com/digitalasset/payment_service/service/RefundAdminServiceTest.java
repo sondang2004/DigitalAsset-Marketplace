@@ -82,7 +82,7 @@ class RefundAdminServiceTest {
                 .thenReturn(new PageImpl<>(List.of(refund)));
         when(userServiceClient.getUserInfo(userId)).thenReturn(ApiResponse.success(userInfo));
 
-        Page<RefundRequestResponse> result = refundAdminService.getPendingRefunds(pageable);
+        Page<RefundRequestResponse> result = refundAdminService.getRefunds(RefundStatus.PENDING, null, pageable);
 
         assertThat(result.getContent()).hasSize(1);
         assertThat(result.getContent().get(0).getUserEmail()).isEqualTo("buyer@example.com");

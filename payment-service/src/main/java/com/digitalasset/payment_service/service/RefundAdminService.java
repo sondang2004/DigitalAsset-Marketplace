@@ -16,12 +16,14 @@ import com.digitalasset.payment_service.repository.RefundRequestRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -34,8 +36,25 @@ public class RefundAdminService {
     private final StripeIntegrationService stripeIntegrationService;
     private final UserServiceClient userServiceClient;
 
-    public Page<RefundRequestResponse> getPendingRefunds(Pageable pageable) {
-        Page<RefundRequest> refunds = refundRequestRepository.findByStatus(RefundStatus.PENDING, pageable);
+    public Page<RefundRequestResponse> getRefunds(RefundStatus status, String search, Pageable pageable) {
+        Page<RefundRequest> refunds;
+        if (status == null) {
+            refunds = refundRequestRepository.findAll(pageable);
+        } else {
+            refunds = refundRequestRepository.findByStatus(status, pageable);
+        }
+        if (search != null && !search.isBlank()) {
+
+            refunds = new PageImpl<>(
+                refunds.getContent().stream()
+                        .filter(r -> r.getOrder().getId().toString().contains(search)
+                                || r.getUserId().contains(search)
+                                || (r.getOrder().getUserId().contains(search)))
+                        .collect(Collectors.toList()),
+                pageable,
+                refunds.getTotalElements()
+            );
+        }
         return refunds.map(this::toResponse);
     }
 

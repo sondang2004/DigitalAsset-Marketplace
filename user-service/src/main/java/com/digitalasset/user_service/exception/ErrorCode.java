@@ -23,6 +23,7 @@ public enum ErrorCode {
     FILE_TOO_LARGE(400, "File size exceeds limit (max 5MB)", HttpStatus.BAD_REQUEST),
     INVALID_FILE_TYPE(400, "Only image files are allowed", HttpStatus.BAD_REQUEST),
     UPLOAD_FAILED(500, "Failed to upload file", HttpStatus.INTERNAL_SERVER_ERROR),
+    USER_SUSPENDED(403, "Your account has been suspended. Please contact support.", HttpStatus.FORBIDDEN),
     ;
     private final int code;
     private final String message;

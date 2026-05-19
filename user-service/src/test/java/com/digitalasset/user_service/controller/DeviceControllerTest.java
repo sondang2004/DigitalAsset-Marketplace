@@ -3,6 +3,7 @@ package com.digitalasset.user_service.controller;
 import com.digitalasset.user_service.entity.DeviceStatus;
 import com.digitalasset.user_service.entity.UserDevice;
 import com.digitalasset.user_service.service.DeviceService;
+import com.digitalasset.user_service.service.UserService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,6 +53,9 @@ public class DeviceControllerTest {
     @MockitoBean
     private DeviceService deviceService;
 
+    @MockitoBean
+    private UserService userService;
+
     private final String userId = "user-123";
     private final String deviceHash = "abc123hash";
 
@@ -65,6 +69,7 @@ public class DeviceControllerTest {
                 .webAppContextSetup(context)
                 .apply(springSecurity())
                 .build();
+        doNothing().when(userService).checkNotSuspended(anyString());
     }
 
     // ==================== GET /api/v1/users/me/devices ====================

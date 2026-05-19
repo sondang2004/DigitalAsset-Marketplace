@@ -1,5 +1,6 @@
 package com.digitalasset.payment_service.controller;
 
+import com.digitalasset.payment_service.domain.enums.RefundStatus;
 import com.digitalasset.payment_service.dto.request.RejectRefundRequest;
 import com.digitalasset.payment_service.dto.response.ApiResponse;
 import com.digitalasset.payment_service.dto.response.RefundRequestResponse;
@@ -28,10 +29,13 @@ public class AdminRefundController {
     private final RefundAdminService refundAdminService;
 
     @GetMapping
-    @Operation(summary = "Lấy danh sách yêu cầu hoàn tiền đang chờ")
-    public ApiResponse<Page<RefundRequestResponse>> getPendingRefunds(
+    @Operation(summary = "Lấy danh sách yêu cầu hoàn tiền theo trạng thái")
+    public ApiResponse<Page<RefundRequestResponse>> getRefunds(
+            @RequestParam(required = false) RefundStatus status,
+            @RequestParam(required = false) String search,
             @PageableDefault(size = 20) Pageable pageable) {
-        return ApiResponse.success(refundAdminService.getPendingRefunds(pageable));
+        Page<RefundRequestResponse> refunds = refundAdminService.getRefunds(status, search, pageable);
+        return ApiResponse.success(refunds);
     }
 
     @PostMapping("/{refundId}/approve")

@@ -40,6 +40,8 @@ public class AdminService {
         if (user.getStatus() == UserStatus.SUSPENDED) {
             throw new RuntimeException("User is already suspended");
         }
+        keycloakAdminService.disableUser(targetUserId);
+
         user.setStatus(UserStatus.SUSPENDED);
         userRepository.save(user);
 
@@ -57,6 +59,8 @@ public class AdminService {
         if (user.getStatus() != UserStatus.SUSPENDED) {
             throw new RuntimeException("User is not suspended");
         }
+        keycloakAdminService.enableUser(targetUserId);
+
         user.setStatus(UserStatus.ACTIVE);
         userRepository.save(user);
 
