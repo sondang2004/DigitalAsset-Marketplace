@@ -29,7 +29,7 @@ RUN apk add --no-cache curl
 RUN addgroup -S spring && adduser -S spring -G spring
 USER spring:spring
 
-COPY --from=builder /app/download-service/target/*.jar app.jar
+COPY --from=builder /app/download-service/target/download-service-0.0.1-SNAPSHOT.jar app.jar
 
 EXPOSE 8085
 # Health check

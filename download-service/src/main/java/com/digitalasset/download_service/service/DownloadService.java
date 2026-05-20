@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jwt.SignedJWT;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.core.io.buffer.DefaultDataBufferFactory;
@@ -46,8 +47,11 @@ public class DownloadService {
     private final KmsService kmsService;
     private final PaymentServiceClient paymentServiceClient;
     private final ObjectMapper objectMapper;
-    private final LogService logService;   // <--- Thêm vào
+    private final LogService logService;
     private final UserServiceClient userServiceClient;
+
+    @Value("${internal.api.key}")
+    private String internalApiKey;
 
     // 1. Request Token
     public Mono<String> requestDownloadToken(UUID userId, UUID productId, String ipAddress,
@@ -134,7 +138,7 @@ public class DownloadService {
             return Flux.error(new RuntimeException("Token Validation Failed: " + e.getMessage()));
         }
 
-        final UUID finalFileUuid = fileUuid; // final copy
+        final UUID finalFileUuid = fileUuid;
 
         return Mono.fromCallable(() -> productServiceClient.getFileInfo(finalFileUuid))
                 .flatMapMany(meta -> {
@@ -152,48 +156,41 @@ public class DownloadService {
                                              String deviceFingerprint, String token) {
         log.info("Verifying preconditions for user: {}, product: {}", userId, productId);
 
-        // 1. Kiểm tra product tồn tại
         return checkProductExists(productId)
                 .flatMap(exists -> {
-                    if (!exists) {
-                        return Mono.error(new RuntimeException("Product not found"));
-                    }
-                    // 2. Kiểm tra user có bị suspend không
+                    if (!exists) return Mono.error(new RuntimeException("Product not found"));
                     return checkUserNotSuspended(userId, token);
                 })
                 .flatMap(notSuspended -> {
-                    if (!notSuspended) {
-                        return Mono.error(new RuntimeException("Account Suspended due to suspicious activity."));
-                    }
-                    // 3. License check (trả về Mono<Boolean>)
+                    if (!notSuspended) return Mono.error(new RuntimeException("Account Suspended due to suspicious activity."));
                     Mono<Boolean> licenseCheck = licenseService.validateLicense(userId, productId, token, deviceFingerprint)
                             .flatMap(valid -> valid ? Mono.just(true) : Mono.error(new RuntimeException("Access Denied")));
-                    // 4. Fraud check (trả về risk score)
                     Mono<Double> fraudCheck = fraudDetectionService.evaluateRisk(userId, ipAddress, deviceFingerprint, token)
                             .flatMap(score -> {
                                 if (score > 0.9) {
-                                    suspendUserAsync(userId, token);
-                                    return Mono.error(new RuntimeException("Account Suspended due to suspicious activity."));
-                                }
-                                if (score > 0.7) {
-                                    return Mono.error(new RuntimeException("Download Blocked: Unusual activity detected."));
+                                    // Gọi suspend và sau đó trả về lỗi
+                                    return suspendUser(userId, token)
+                                            .then(Mono.<Double>error(new RuntimeException("Account Suspended due to suspicious activity.")));
                                 }
                                 return Mono.just(score);
                             });
-                    // Kết hợp: licenseCheck phải thành công, lấy kết quả từ fraudCheck
                     return licenseCheck.then(fraudCheck);
                 });
     }
 
-    private void suspendUserAsync(UUID userId, String token) {
-        Mono.fromRunnable(() -> {
+    private Mono<Void> suspendUser(UUID userId, String token) {
+        return Mono.<Void>fromRunnable(() -> {
             try {
-                userServiceClient.suspendUser(userId.toString(), Map.of("reason", "Auto-suspended due to high risk score > 0.9"));
+                userServiceClient.suspendUser(userId.toString(),
+                        Map.of("reason", "Auto-suspended due to high risk score > 0.9"),
+                        internalApiKey
+                );
                 log.info("User {} suspended automatically", userId);
             } catch (Exception e) {
-                log.error("Failed to auto-suspend user {}", userId, e);
+                log.error("Failed to auto-suspend user {}: {}", userId, e.getMessage());
+                throw new RuntimeException("Cannot suspend user account: " + e.getMessage());
             }
-        }).subscribeOn(Schedulers.boundedElastic()).subscribe();
+        }).subscribeOn(Schedulers.boundedElastic());
     }
 
     // 4. Process Download Stream
@@ -283,7 +280,6 @@ public class DownloadService {
                     log.error("Failed to send security log to payment-service", e);
                 }
 
-                // Gọi JDBC đồng bộ
                 logService.saveDownloadLog(userId, productId, ipAddress, deviceFingerprint,
                         status, fingerprintPayload, deliveredHash);
                 log.info("Download log saved (JDBC) with hash: {}", deliveredHash);

@@ -12,7 +12,7 @@ public class DeviceFingerprintGenerator {
 
     public String generateFingerprint(String userAgent, String os, String resolution, String ipAddress) {
         try {
-            String rawData = String.format("%s|%s|%s|%s", userAgent, os, resolution, ipAddress);
+            String rawData = String.format("%s|%s|%s", userAgent, os, resolution);
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] hash = digest.digest(rawData.getBytes(StandardCharsets.UTF_8));
             return Base64.getEncoder().encodeToString(hash);

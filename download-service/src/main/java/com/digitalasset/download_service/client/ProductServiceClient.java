@@ -2,7 +2,6 @@ package com.digitalasset.download_service.client;
 
 import com.digitalasset.download_service.dto.response.ApiResponse;
 import com.digitalasset.download_service.dto.response.InternalProductStorageDto;
-import com.digitalasset.download_service.dto.response.ProductMetadataResponse;
 import com.digitalasset.download_service.dto.response.ProductResponse;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;

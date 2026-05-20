@@ -45,7 +45,7 @@ class FraudAndLogServiceTest {
                 .verifyComplete();
 
         verify(paymentServiceClient, never()).createLog(any(), anyString());
-        verify(userServiceClient, never()).suspendUser(anyString(), anyMap());
+        verify(userServiceClient, never()).suspendUser(anyString(), anyMap(), anyString());
     }
 
     @Test
@@ -85,7 +85,7 @@ class FraudAndLogServiceTest {
                 .verifyComplete();
 
         verify(paymentServiceClient).createLog(any(), eq("Bearer jwt"));
-        verify(userServiceClient, never()).suspendUser(anyString(), anyMap());
+        verify(userServiceClient, never()).suspendUser(anyString(), anyMap(), anyString());
     }
 
     @Test

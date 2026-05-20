@@ -67,6 +67,10 @@ keycloak:
 app:
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
 
+internal:
+  api:
+    key: ${INTERNAL_API_KEY:my-very-secret-internal-key-2026!@#$}
+
 # Management
 management:
   endpoints:

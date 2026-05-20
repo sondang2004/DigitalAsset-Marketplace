@@ -72,6 +72,10 @@ app:
     encryption-key: ${ENCRYPTION_KEY:00000000000000000000000000000000}
     signed-url-secret: ${URL_SECRET:this-is-a-very-secret-key-for-hmac-sha256}
 
+internal:
+  api:
+    key: ${INTERNAL_API_KEY:my-very-secret-internal-key-2026!@#$}
+
 management:
   endpoints:
     web:

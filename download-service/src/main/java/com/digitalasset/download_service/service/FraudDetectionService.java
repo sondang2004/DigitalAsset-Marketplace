@@ -20,9 +20,9 @@ public class FraudDetectionService {
     private final UserServiceClient userServiceClient;
     private final PaymentServiceClient paymentServiceClient;
 
-    // Risk thresholds
     private static final double SUSPEND_THRESHOLD = 0.9;
     private static final double BLOCK_THRESHOLD = 0.7;
+    private static final Duration TEMP_BLOCK_TTL = Duration.ofMinutes(30);
 
     public FraudDetectionService(ReactiveRedisTemplate<String, String> redisTemplate,
                                  UserServiceClient userServiceClient,
@@ -33,9 +33,23 @@ public class FraudDetectionService {
     }
 
     public Mono<Double> evaluateRisk(UUID userId, String ipAddress, String deviceFingerprint, String token) {
-        String ipVelocityKey = "fraud:ip_velocity:" + userId.toString();
-        String deviceVelocityKey = "fraud:device_velocity:" + userId.toString();
-        String freqKey = "fraud:download_freq:" + userId.toString();
+        String tempBlockKey = "temp_block:" + userId;
+
+        // 1. Kiểm tra xem user có đang bị block tạm thời không
+        return redisTemplate.hasKey(tempBlockKey)
+                .flatMap(blocked -> {
+                    if (blocked) {
+                        return Mono.error(new RuntimeException("Temporarily blocked. Please try again later."));
+                    }
+                    // 2. Tính toán rủi ro
+                    return computeRisk(userId, ipAddress, deviceFingerprint, token, tempBlockKey);
+                });
+    }
+
+    private Mono<Double> computeRisk(UUID userId, String ipAddress, String deviceFingerprint, String token, String tempBlockKey) {
+        String ipVelocityKey = "fraud:ip_velocity:" + userId;
+        String deviceVelocityKey = "fraud:device_velocity:" + userId;
+        String freqKey = "fraud:download_freq:" + userId;
 
         return Mono.zip(
                 trackAndCountMetrics(ipVelocityKey, ipAddress),
@@ -48,7 +62,8 @@ public class FraudDetectionService {
 
             double riskScore = calculateRiskScore(uniqueIps, uniqueDevices, frequency);
 
-            if(riskScore > BLOCK_THRESHOLD) {
+            // Ghi log nếu vượt ngưỡng BLOCK (0.7)
+            if (riskScore > BLOCK_THRESHOLD) {
                 SecurityLogRequest logRequest = SecurityLogRequest.builder()
                         .userId(userId.toString())
                         .action("SUSPICIOUS")
@@ -56,15 +71,26 @@ public class FraudDetectionService {
                         .deviceFingerprint(deviceFingerprint)
                         .riskScore(riskScore)
                         .status(riskScore > SUSPEND_THRESHOLD ? "BLOCKED" : "ALLOWED")
-                        .reason(String.format("Risk score %.2f (IPs=%d, devices=%d, freq=%d)", riskScore, uniqueIps, uniqueDevices, frequency))
+                        .reason(String.format("Risk score %.2f (IPs=%d, devices=%d, freq=%d)",
+                                riskScore, uniqueIps, uniqueDevices, frequency))
                         .build();
                 paymentServiceClient.createLog(logRequest, "Bearer " + token);
             }
-            if (riskScore > SUSPEND_THRESHOLD) {
-                log.warn("High risk score {} for user {}, but suspension will be handled by caller", riskScore, userId);
-            }
 
-            return Mono.just(riskScore);
+            // Xử lý theo ngưỡng
+            if (riskScore > SUSPEND_THRESHOLD) {
+                // > 0.9: trả về score để caller xử lý suspend (không block tạm)
+                log.warn("High risk score {} for user {} -> will be suspended", riskScore, userId);
+                return Mono.just(riskScore);
+            } else if (riskScore > BLOCK_THRESHOLD) {
+                // 0.7 < riskScore <= 0.9: block tạm thời 30 phút
+                return redisTemplate.opsForValue()
+                        .set(tempBlockKey, "1", TEMP_BLOCK_TTL)
+                        .then(Mono.error(new RuntimeException("Temporarily blocked for 30 minutes due to unusual activity.")));
+            } else {
+                // riskScore <= 0.7: bình thường
+                return Mono.just(riskScore);
+            }
         });
     }
 
@@ -87,39 +113,16 @@ public class FraudDetectionService {
     private double calculateRiskScore(long uniqueIps, long uniqueDevices, long frequency) {
         double score = 0.0;
 
-        // IP Velocity rules
-        if (uniqueIps > 10)
-            score += 0.9;
-        else if (uniqueIps > 5)
-            score += 0.5;
-        else if (uniqueIps > 2)
-            score += 0.2;
+        if (uniqueIps > 10) score += 0.9;
+        else if (uniqueIps > 5) score += 0.5;
+        else if (uniqueIps > 2) score += 0.2;
 
-        // Device Velocity rules
-        if (uniqueDevices > 5)
-            score += 0.5;
-        else if (uniqueDevices > 2)
-            score += 0.3;
+        if (uniqueDevices > 5) score += 0.5;
+        else if (uniqueDevices > 2) score += 0.3;
 
-        // Frequency rules
-        if (frequency > 50)
-            score += 0.5;
-        else if (frequency > 20)
-            score += 0.3;
+        if (frequency > 50) score += 0.5;
+        else if (frequency > 20) score += 0.3;
 
         return Math.min(score, 1.0);
-    }
-
-    private Mono<Void> suspendUser(UUID userId) {
-        return Mono.fromRunnable(() -> {
-            try {
-                userServiceClient.suspendUser(userId.toString(), Map.of(
-                        "reason", "Auto-suspended due to suspicious activity (risk score > " + SUSPEND_THRESHOLD + ")"
-                ));
-                log.info("User {} suspended automatically", userId);
-            } catch (Exception e) {
-                log.error("Failed to auto-suspend user {}", userId, e);
-            }
-        });
     }
 }

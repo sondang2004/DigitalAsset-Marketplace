@@ -111,6 +111,9 @@ app:
   upload:
     dir: uploads/avatars
 
+internal:
+  api:
+    key: ${INTERNAL_API_KEY:my-very-secret-internal-key-2026!@#$}
 
 logging:
   level:
